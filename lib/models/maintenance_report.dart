@@ -9,7 +9,6 @@ class MaintenanceReport {
     this.status = 'Submitted',
     this.priority = 'Unassessed',
     this.assignedTechnician = 'Unassigned',
-    this.hasPhoto = false,
   }) : submittedAt = submittedAt ?? DateTime.now();
 
   final String id;
@@ -21,7 +20,6 @@ class MaintenanceReport {
   String status;
   String priority;
   String assignedTechnician;
-  final bool hasPhoto;
 
   MaintenanceReport copy() {
     return MaintenanceReport(
@@ -34,7 +32,6 @@ class MaintenanceReport {
       status: status,
       priority: priority,
       assignedTechnician: assignedTechnician,
-      hasPhoto: hasPhoto,
     );
   }
 

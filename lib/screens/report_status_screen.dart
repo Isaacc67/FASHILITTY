@@ -17,7 +17,15 @@ class ReportStatusScreen extends StatelessWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text('Report ${report.id}')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 72,
+        leading: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Back'),
+        ),
+        title: Text('Report ${report.id}'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -38,7 +46,6 @@ class ReportStatusScreen extends StatelessWidget {
                   Text('Status: ${report.status}'),
                   Text('Priority: ${report.priority}'),
                   Text('Assigned to: ${report.assignedTechnician}'),
-                  Text('Photo evidence: ${report.hasPhoto ? 'Added' : 'None'}'),
                   const SizedBox(height: 12),
                   Text(report.description),
                 ],
@@ -47,35 +54,69 @@ class ReportStatusScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text('Progress', style: Theme.of(context).textTheme.titleLarge),
-          const ListTile(
-            leading: Icon(Icons.check_circle, color: Colors.green),
-            title: Text('Report submitted'),
-            subtitle: Text('The maintenance team received the report.'),
+          const _ProgressRow(
+            number: 1,
+            title: 'Report submitted',
+            detail: 'Report received.',
           ),
           if (statusLevel >= 1)
-            const ListTile(
-              leading: Icon(Icons.visibility, color: Colors.blue),
-              title: Text('Under review'),
-              subtitle: Text('Facilities reviewed the report details.'),
+            const _ProgressRow(
+              number: 2,
+              title: 'Under review',
+              detail: 'Details reviewed.',
             ),
           if (report.assignedTechnician != 'Unassigned')
-            ListTile(
-              leading: const Icon(Icons.person_pin, color: Colors.indigo),
-              title: const Text('Technician assigned'),
-              subtitle: Text(report.assignedTechnician),
+            _ProgressRow(
+              number: 3,
+              title: 'Technician assigned',
+              detail: report.assignedTechnician,
             ),
           if (statusLevel >= 2)
-            const ListTile(
-              leading: Icon(Icons.engineering, color: Colors.orange),
-              title: Text('Maintenance work started'),
-              subtitle: Text('A technician is handling the problem.'),
+            const _ProgressRow(
+              number: 4,
+              title: 'Maintenance work started',
+              detail: 'Work has started.',
             ),
           if (statusLevel >= 3)
-            const ListTile(
-              leading: Icon(Icons.task_alt, color: Colors.green),
-              title: Text('Problem resolved'),
-              subtitle: Text('The report has been completed.'),
+            const _ProgressRow(
+              number: 5,
+              title: 'Problem resolved',
+              detail: 'Report completed.',
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressRow extends StatelessWidget {
+  const _ProgressRow({
+    required this.number,
+    required this.title,
+    required this.detail,
+  });
+
+  final int number;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 28, child: Text('$number.')),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
+                Text(detail),
+              ],
+            ),
+          ),
         ],
       ),
     );

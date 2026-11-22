@@ -6,24 +6,49 @@ void main() {
   testWidgets('shows TARCare role selection screen', (tester) async {
     await tester.pumpWidget(const TarCareApp());
 
-    expect(find.text('TARCare'), findsOneWidget);
-    expect(find.text('Continue as Reporter'), findsOneWidget);
-    expect(find.text('Continue as Administrator'), findsOneWidget);
+    expect(find.text('TARCare'), findsWidgets);
+    expect(find.text('Reporter'), findsOneWidget);
+    expect(find.text('Administrator'), findsOneWidget);
   });
 
   testWidgets('opens reporter dashboard', (tester) async {
     await tester.pumpWidget(const TarCareApp());
 
-    await tester.tap(find.text('Continue as Reporter'));
+    await tester.tap(find.text('Reporter'));
     await tester.pumpAndSettle();
 
     expect(find.text('Reporter Dashboard'), findsOneWidget);
     expect(find.text('My Reports'), findsOneWidget);
   });
 
+  testWidgets('administrator can view and add technicians', (tester) async {
+    await tester.pumpWidget(const TarCareApp());
+
+    await tester.tap(find.text('Administrator'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage Technicians'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aiman'), findsOneWidget);
+    expect(find.text('Farah'), findsOneWidget);
+    expect(find.text('Kumar'), findsOneWidget);
+
+    await tester.tap(find.text('Add Technician'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Lina');
+    await tester.enterText(find.byType(TextField).at(1), 'IT Support');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lina'), findsOneWidget);
+    expect(find.text('Specialty: IT Support'), findsOneWidget);
+  });
+
   testWidgets('validates an empty maintenance report', (tester) async {
     await tester.pumpWidget(const TarCareApp());
-    await tester.tap(find.text('Continue as Reporter'));
+    await tester.tap(find.text('Reporter'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New Report'));
     await tester.pumpAndSettle();
@@ -44,7 +69,7 @@ void main() {
     const reportTitle = 'Library ceiling light';
 
     await tester.pumpWidget(const TarCareApp());
-    await tester.tap(find.text('Continue as Reporter'));
+    await tester.tap(find.text('Reporter'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New Report'));
     await tester.pumpAndSettle();
@@ -52,7 +77,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(0), reportTitle);
     await tester.tap(find.byType(DropdownButtonFormField<String>).at(0));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Library - Level 2').last);
+    await tester.tap(find.text('K105').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
     await tester.pumpAndSettle();
@@ -67,9 +92,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(reportTitle), findsOneWidget);
-    await tester.tap(find.byTooltip('Back'));
+    await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue as Administrator'));
+    await tester.tap(find.text('Administrator'));
     await tester.pumpAndSettle();
 
     expect(find.text(reportTitle), findsOneWidget);
@@ -82,9 +107,9 @@ void main() {
     await tester.tap(find.text('Save Changes'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Back'));
+    await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue as Reporter'));
+    await tester.tap(find.text('Reporter'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(reportTitle));
     await tester.pumpAndSettle();

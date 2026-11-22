@@ -18,14 +18,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   String? _selectedLocation;
   String? _selectedCategory;
-  bool _hasPhoto = false;
 
-  final _locations = [
-    'Block A - Room A204',
-    'Block B - Lab B305',
-    'Block C - Room C101',
-    'Library - Level 2',
-  ];
+  final _locations = ['H206', 'D303E', 'K105'];
 
   final _categories = ['Electrical', 'Plumbing', 'Furniture', 'Equipment'];
 
@@ -47,7 +41,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       location: _selectedLocation!,
       category: _selectedCategory!,
       description: _descriptionController.text.trim(),
-      hasPhoto: _hasPhoto,
     );
 
     Navigator.pop(context, report);
@@ -56,7 +49,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create Report')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 72,
+        leading: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Back'),
+        ),
+        title: const Text('Create Report'),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -145,33 +146,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() {
-                  _hasPhoto = !_hasPhoto;
-                });
-              },
-              icon: Icon(
-                _hasPhoto ? Icons.check_circle : Icons.add_a_photo_outlined,
-              ),
-              label: Text(
-                _hasPhoto ? 'Photo evidence added' : 'Add photo evidence',
-              ),
-            ),
-            if (_hasPhoto)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Photo attached. Tap the button again to remove it.',
-                  style: TextStyle(color: Colors.green),
-                ),
-              ),
             const SizedBox(height: 24),
-            ElevatedButton.icon(
+            ElevatedButton(
               onPressed: _submitReport,
-              icon: const Icon(Icons.send),
-              label: const Text('Submit Report'),
+              child: const Text('Submit Report'),
             ),
           ],
         ),

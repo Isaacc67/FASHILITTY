@@ -1,11 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/maintenance_report.dart';
+import '../models/technician.dart';
+import 'technician_management_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({required this.reports, super.key});
+  const AdminDashboardScreen({
+    required this.reports,
+    required this.technicians,
+    super.key,
+  });
 
   final List<MaintenanceReport> reports;
+  final List<Technician> technicians;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -19,12 +26,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     'Resolved',
   ];
   static const _priorities = ['Unassessed', 'Low', 'Medium', 'High'];
-  static const _technicians = [
-    'Unassigned',
-    'Aiman (Electrical)',
-    'Farah (General)',
-    'Kumar (Plumbing)',
-  ];
   static const _filters = [
     'All',
     'Submitted',
@@ -34,6 +35,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   ];
 
   String _selectedFilter = 'All';
+
+  List<String> _technicianOptions(String currentTechnician) {
+    return [
+      'Unassigned',
+      for (final technician in widget.technicians)
+        if (technician.isAvailable ||
+            technician.assignmentLabel == currentTechnician)
+          technician.assignmentLabel,
+    ];
+  }
+
+  Future<void> _manageTechnicians() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => TechnicianManagementScreen(
+          technicians: widget.technicians,
+          reports: widget.reports,
+        ),
+      ),
+    );
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   Future<void> _manageReport(MaintenanceReport report) async {
     var selectedStatus = report.status;
@@ -88,7 +115,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Assigned technician',
                       ),
-                      items: _technicians
+                      items: _technicianOptions(selectedTechnician)
                           .map(
                             (technician) => DropdownMenuItem(
                               value: technician,
@@ -121,15 +148,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       },
                     ),
                     const SizedBox(height: 20),
-                    FilledButton.icon(
+                    FilledButton(
                       onPressed: () {
                         report.priority = selectedPriority;
                         report.assignedTechnician = selectedTechnician;
                         report.status = selectedStatus;
                         Navigator.pop(context, true);
                       },
-                      icon: const Icon(Icons.save),
-                      label: const Text('Save Changes'),
+                      child: const Text('Save Changes'),
                     ),
                   ],
                 ),
@@ -142,25 +168,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
     if (saved == true && mounted) {
       setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Report updated successfully.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Changes saved.')));
     }
-  }
-
-  Color _priorityColor(String priority) {
-    return switch (priority) {
-      'High' => Colors.red,
-      'Low' => Colors.green,
-      'Medium' => Colors.blue,
-      _ => Colors.grey,
-    };
   }
 
   @override
   Widget build(BuildContext context) {
     final openCount = widget.reports
         .where((report) => report.status != 'Resolved')
+        .length;
+    final availableTechnicianCount = widget.technicians
+        .where((technician) => technician.isAvailable)
         .length;
     final displayedReports = widget.reports.where((report) {
       return switch (_selectedFilter) {
@@ -173,7 +192,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Administrator Dashboard')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 72,
+        leading: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Back'),
+        ),
+        title: const Text('Administrator Dashboard'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -182,11 +209,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(Icons.analytics_outlined, size: 36),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      '$openCount open · ${widget.reports.length} total reports',
+                      '$openCount open · ${widget.reports.length} total reports\n'
+                      '$availableTechnicianCount technicians available',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
@@ -194,7 +220,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Text(
             'Maintenance Reports',
             style: Theme.of(context).textTheme.headlineSmall,
@@ -236,15 +262,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.assignment_outlined),
-                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               report.title,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
-                          const Icon(Icons.edit_outlined),
+                          const Text('Edit'),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -255,14 +279,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         spacing: 8,
                         runSpacing: 4,
                         children: [
-                          Chip(
-                            label: Text(report.priority),
-                            avatar: Icon(
-                              Icons.flag,
-                              size: 16,
-                              color: _priorityColor(report.priority),
-                            ),
-                          ),
+                          Chip(label: Text(report.priority)),
                           Chip(label: Text(report.status)),
                         ],
                       ),
@@ -272,6 +289,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _manageTechnicians,
+            child: const Text('Manage Technicians'),
+          ),
         ],
       ),
     );

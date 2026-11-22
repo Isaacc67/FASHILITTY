@@ -27,9 +27,8 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
         widget.reports.insert(0, report);
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Report submitted successfully.')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Report added.')));
       }
     }
   }
@@ -57,10 +56,17 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Reporter Dashboard')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 72,
+        leading: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Back'),
+        ),
+        title: const Text('Reporter Dashboard'),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _createReport,
-        icon: const Icon(Icons.add),
         label: const Text('New Report'),
       ),
       body: ListView(
@@ -70,17 +76,25 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
           const SizedBox(height: 12),
           for (final report in widget.reports)
             Card(
-              child: ListTile(
-                leading: const Icon(Icons.build_circle_outlined),
-                title: Text(report.title),
-                subtitle: Text(
-                  '${report.id} · ${report.submittedDateLabel}\n'
-                  '${report.location}\n'
-                  '${report.priority} priority · ${report.status}',
-                ),
-                isThreeLine: true,
-                trailing: const Icon(Icons.chevron_right),
+              child: InkWell(
                 onTap: () => _viewReport(report),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        report.title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text('${report.id} · ${report.submittedDateLabel}'),
+                      Text(report.location),
+                      Text('${report.priority} priority · ${report.status}'),
+                    ],
+                  ),
+                ),
               ),
             ),
           const SizedBox(height: 80),

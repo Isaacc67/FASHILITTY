@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/sample_data.dart';
+import '../data/sample_technicians.dart';
 import '../models/maintenance_report.dart';
+import '../models/technician.dart';
 import 'admin_dashboard_screen.dart';
 import 'reporter_home_screen.dart';
 
@@ -14,11 +16,15 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   late final List<MaintenanceReport> _reports;
+  late final List<Technician> _technicians;
 
   @override
   void initState() {
     super.initState();
     _reports = sampleReports.map((report) => report.copy()).toList();
+    _technicians = sampleTechnicians
+        .map((technician) => technician.copy())
+        .toList();
   }
 
   void _openReporterScreen(BuildContext context) {
@@ -34,7 +40,8 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => AdminDashboardScreen(reports: _reports),
+        builder: (context) =>
+            AdminDashboardScreen(reports: _reports, technicians: _technicians),
       ),
     );
   }
@@ -49,29 +56,20 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.home_repair_service, size: 80, color: Colors.teal),
-            const SizedBox(height: 16),
             Text(
-              'Campus Facility Maintenance',
+              'TARCare',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Choose how you want to continue.',
-              textAlign: TextAlign.center,
-            ),
             const SizedBox(height: 32),
-            ElevatedButton.icon(
+            ElevatedButton(
               onPressed: () => _openReporterScreen(context),
-              icon: const Icon(Icons.person),
-              label: const Text('Continue as Reporter'),
+              child: const Text('Reporter'),
             ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
+            ElevatedButton(
               onPressed: () => _openAdminScreen(context),
-              icon: const Icon(Icons.admin_panel_settings),
-              label: const Text('Continue as Administrator'),
+              child: const Text('Administrator'),
             ),
           ],
         ),
