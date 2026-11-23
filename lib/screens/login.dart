@@ -4,8 +4,8 @@ import '../data/sample_data.dart';
 import '../data/sample_technicians.dart';
 import '../models/maintenance_report.dart';
 import '../models/technician.dart';
-import 'admin_dashboard_screen.dart';
-import 'reporter_home_screen.dart';
+import 'admin_dashboard.dart';
+import 'reporter_home.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/maintenance_report.dart';
-import 'create_report_screen.dart';
-import 'report_status_screen.dart';
+import 'create_report.dart';
+import 'report_status.dart';
 
 class ReporterHomeScreen extends StatefulWidget {
   const ReporterHomeScreen({required this.reports, super.key});

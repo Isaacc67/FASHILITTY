@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/maintenance_report.dart';
 import '../models/technician.dart';
-import 'technician_management_screen.dart';
+import 'technician_management.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({
