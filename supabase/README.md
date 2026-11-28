@@ -52,6 +52,13 @@ is commonly `http://localhost:3000` on a new project.
 
 The same redirect URL is used for signup confirmation and password recovery.
 
+## Enable editable profiles and profile photos
+
+Run `202611280005_add_editable_profiles_and_avatars.sql` in the SQL Editor.
+It adds the optional avatar path, permits users to update only their own name
+and avatar path, and creates the private `profile-images` Storage bucket with
+per-user policies.
+
 ## Run Flutter with Supabase
 
 ```shell

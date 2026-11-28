@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
@@ -252,6 +253,129 @@ class SupabaseAuthRepository extends AuthRepository {
   }
 
   @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final currentUser = _currentUser;
+    if (currentUser == null) {
+      throw const AuthException(
+        'You must be logged in to change your password.',
+      );
+    }
+
+    try {
+      await _client.auth
+          .signInWithPassword(
+            email: currentUser.email,
+            password: currentPassword,
+          )
+          .timeout(const Duration(seconds: 15));
+      await _client.auth
+          .updateUser(
+            supabase.UserAttributes(
+              password: newPassword,
+              currentPassword: currentPassword,
+            ),
+          )
+          .timeout(const Duration(seconds: 15));
+    } on supabase.AuthException catch (error) {
+      final message = error.message.toLowerCase();
+      if (message.contains('invalid login credentials') ||
+          message.contains('invalid password') ||
+          message.contains('current password')) {
+        throw const AuthException('The current password is incorrect.');
+      }
+      throw AuthException(error.message);
+    } on TimeoutException {
+      throw const AuthException(
+        'Changing the password took too long. Please try again.',
+      );
+    }
+  }
+
+  @override
+  Future<AppUser> updateProfile({
+    required String fullName,
+    Uint8List? avatarBytes,
+  }) async {
+    final currentUser = _currentUser;
+    if (currentUser == null) {
+      throw const AuthException('You must be logged in to edit your profile.');
+    }
+
+    final trimmedName = fullName.trim();
+    if (trimmedName.isEmpty) {
+      throw const AuthException('Enter your full name.');
+    }
+
+    final previousAvatarPath = currentUser.avatarPath;
+    var avatarPath = previousAvatarPath;
+    try {
+      if (avatarBytes != null) {
+        avatarPath =
+            '${currentUser.id}/avatar_${DateTime.now().millisecondsSinceEpoch}';
+        await _client.storage
+            .from('profile-images')
+            .uploadBinary(
+              avatarPath,
+              avatarBytes,
+              fileOptions: const supabase.FileOptions(upsert: true),
+            )
+            .timeout(const Duration(seconds: 20));
+      }
+
+      final profile = await _client
+          .from('profiles')
+          .update({'full_name': trimmedName, 'avatar_path': avatarPath})
+          .eq('id', currentUser.id)
+          .select()
+          .single()
+          .timeout(const Duration(seconds: 15));
+      final updatedUser = _mapProfile(profile);
+      _currentUser = updatedUser;
+      notifyListeners();
+      if (avatarBytes != null &&
+          previousAvatarPath != null &&
+          previousAvatarPath != avatarPath) {
+        unawaited(_deleteProfileImage(previousAvatarPath));
+      }
+      return updatedUser;
+    } on supabase.StorageException catch (error) {
+      throw AuthException(error.message);
+    } on supabase.PostgrestException catch (error) {
+      throw AuthException(error.message);
+    } on TimeoutException {
+      throw const AuthException(
+        'Updating your profile took too long. Please try again.',
+      );
+    }
+  }
+
+  @override
+  Future<Uint8List?> loadProfileImage(String? avatarPath) async {
+    if (avatarPath == null || avatarPath.isEmpty) return null;
+    try {
+      return await _client.storage
+          .from('profile-images')
+          .download(avatarPath)
+          .timeout(const Duration(seconds: 15));
+    } on supabase.StorageException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  Future<void> _deleteProfileImage(String avatarPath) async {
+    try {
+      await _client.storage.from('profile-images').remove([avatarPath]);
+    } on supabase.StorageException {
+      // The new profile is already saved, so stale-image cleanup is best effort.
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     try {
       await _client.auth.signOut();
@@ -280,6 +404,7 @@ class SupabaseAuthRepository extends AuthRepository {
         'administrator' => UserRole.administrator,
         _ => throw const AuthException('Unknown application role.'),
       },
+      avatarPath: profile['avatar_path'] as String?,
     );
   }
 

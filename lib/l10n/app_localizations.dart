@@ -63,6 +63,7 @@ class AppLocalizations {
   String get light => _value('light');
   String get dark => _value('dark');
   String get savedAutomatically => _value('savedAutomatically');
+  String get profilePhoto => _value('profilePhoto');
 
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
@@ -93,6 +94,18 @@ const _translations = <String, Map<String, String>>{
     'languageAndAppearance': 'Language and appearance',
     'changePassword': 'Change Password',
     'about': 'About FASHILITTY',
+    'versionLabel': 'Version {version}',
+    'aboutPurpose': 'FASHILITTY helps the TAR UMT campus community report facility problems, follow repair progress, and coordinate maintenance work.',
+    'whatYouCanDo': 'What you can do',
+    'aboutReportTitle': 'Report facility problems',
+    'aboutReportDetail':
+        'Submit clear reports with a location, category, and description.',
+    'aboutTrackTitle': 'Track repair progress',
+    'aboutTrackDetail':
+        'Follow each report from submission until the problem is resolved.',
+    'aboutCoordinateTitle': 'Coordinate maintenance',
+    'aboutCoordinateDetail': 'Support students, staff, technicians, and administrators with role-based tools.',
+    'aboutFooter': 'Built for the TAR UMT campus community.',
     'logout': 'Log out',
     'logoutQuestion': 'Log out?',
     'logoutMessage':
@@ -285,6 +298,33 @@ const _translations = <String, Map<String, String>>{
     'error.loginUnavailable': 'Unable to log in right now. Please try again.',
     'error.recordMismatch': 'We could not create this account. Check that the ID and email match the institutional record.',
     'error.emailNotConfirmed': 'Confirm your email before logging in.',
+    'profilePhoto': 'Profile photo',
+    'changePhoto': 'Change photo',
+    'takePhoto': 'Take photo',
+    'chooseFromLibrary': 'Choose from library',
+    'institutionalId': 'Institutional ID',
+    'readOnlyIdentityHint': 'Your ID and email cannot be changed here.',
+    'profileUpdated': 'Profile updated.',
+    'profilePhotoError':
+        'Unable to open or process that photo. Please try another one.',
+    'profileImageTooLarge': 'Choose a photo smaller than 5 MB.',
+    'profileUpdateError': 'Unable to update your profile. Please try again.',
+    'error.loginRequired': 'You must be logged in to edit your profile.',
+    'error.profileTimeout':
+        'Updating your profile took too long. Please try again.',
+    'changePasswordSubtitle':
+        'Enter your current password, then choose a new one.',
+    'currentPassword': 'Current password',
+    'enterCurrentPassword': 'Enter your current password.',
+    'newPasswordDifferent':
+        'Your new password must be different from your current password.',
+    'passwordChanged': 'Password changed successfully.',
+    'changePasswordError': 'Unable to change your password. Please try again.',
+    'error.currentPassword': 'The current password is incorrect.',
+    'error.changePasswordTimeout':
+        'Changing the password took too long. Please try again.',
+    'error.changePasswordLogin':
+        'You must be logged in to change your password.',
   },
   'ms': {
     'back': 'Kembali',
@@ -294,6 +334,18 @@ const _translations = <String, Map<String, String>>{
     'languageAndAppearance': 'Bahasa dan paparan',
     'changePassword': 'Tukar kata laluan',
     'about': 'Tentang FASHILITTY',
+    'versionLabel': 'Versi {version}',
+    'aboutPurpose': 'FASHILITTY membantu komuniti kampus TAR UMT melaporkan masalah kemudahan, mengikuti kemajuan pembaikan dan menyelaraskan kerja penyelenggaraan.',
+    'whatYouCanDo': 'Apa yang boleh anda lakukan',
+    'aboutReportTitle': 'Laporkan masalah kemudahan',
+    'aboutReportDetail':
+        'Hantar laporan yang jelas dengan lokasi, kategori dan penerangan.',
+    'aboutTrackTitle': 'Ikuti kemajuan pembaikan',
+    'aboutTrackDetail':
+        'Ikuti setiap laporan dari penghantaran sehingga masalah diselesaikan.',
+    'aboutCoordinateTitle': 'Selaraskan penyelenggaraan',
+    'aboutCoordinateDetail': 'Sokong pelajar, staf, juruteknik dan pentadbir dengan alat mengikut peranan.',
+    'aboutFooter': 'Dibina untuk komuniti kampus TAR UMT.',
     'logout': 'Log keluar',
     'logoutQuestion': 'Log keluar?',
     'logoutMessage':
@@ -484,6 +536,33 @@ const _translations = <String, Map<String, String>>{
     'error.loginUnavailable': 'Tidak dapat log masuk sekarang. Sila cuba lagi.',
     'error.recordMismatch': 'Kami tidak dapat mencipta akaun ini. Pastikan ID dan e-mel sepadan dengan rekod institusi.',
     'error.emailNotConfirmed': 'Sahkan e-mel anda sebelum log masuk.',
+    'profilePhoto': 'Foto profil',
+    'changePhoto': 'Tukar foto',
+    'takePhoto': 'Ambil foto',
+    'chooseFromLibrary': 'Pilih daripada galeri',
+    'institutionalId': 'ID institusi',
+    'readOnlyIdentityHint': 'ID dan e-mel anda tidak boleh diubah di sini.',
+    'profileUpdated': 'Profil dikemas kini.',
+    'profilePhotoError':
+        'Tidak dapat membuka atau memproses foto itu. Sila cuba foto lain.',
+    'profileImageTooLarge': 'Pilih foto yang lebih kecil daripada 5 MB.',
+    'profileUpdateError': 'Tidak dapat mengemas kini profil. Sila cuba lagi.',
+    'error.loginRequired': 'Anda mesti log masuk untuk menyunting profil.',
+    'error.profileTimeout':
+        'Kemas kini profil mengambil masa terlalu lama. Sila cuba lagi.',
+    'changePasswordSubtitle':
+        'Masukkan kata laluan semasa, kemudian pilih kata laluan baharu.',
+    'currentPassword': 'Kata laluan semasa',
+    'enterCurrentPassword': 'Masukkan kata laluan semasa anda.',
+    'newPasswordDifferent':
+        'Kata laluan baharu mesti berbeza daripada kata laluan semasa.',
+    'passwordChanged': 'Kata laluan berjaya ditukar.',
+    'changePasswordError': 'Tidak dapat menukar kata laluan. Sila cuba lagi.',
+    'error.currentPassword': 'Kata laluan semasa tidak betul.',
+    'error.changePasswordTimeout':
+        'Penukaran kata laluan mengambil masa terlalu lama. Sila cuba lagi.',
+    'error.changePasswordLogin':
+        'Anda mesti log masuk untuk menukar kata laluan.',
   },
   'zh': {
     'back': '返回',
@@ -493,6 +572,16 @@ const _translations = <String, Map<String, String>>{
     'languageAndAppearance': '语言和外观',
     'changePassword': '更改密码',
     'about': '关于 FASHILITTY',
+    'versionLabel': '版本 {version}',
+    'aboutPurpose': 'FASHILITTY 帮助 TAR UMT 校园社区报告设施问题、跟踪维修进度并协调维护工作。',
+    'whatYouCanDo': '您可以做什么',
+    'aboutReportTitle': '报告设施问题',
+    'aboutReportDetail': '提交包含地点、类别和描述的清晰报告。',
+    'aboutTrackTitle': '跟踪维修进度',
+    'aboutTrackDetail': '从提交报告到问题解决，全程跟踪处理进度。',
+    'aboutCoordinateTitle': '协调维护工作',
+    'aboutCoordinateDetail': '通过基于角色的工具支持学生、职员、技术人员和管理员。',
+    'aboutFooter': '为 TAR UMT 校园社区打造。',
     'logout': '退出登录',
     'logoutQuestion': '退出登录？',
     'logoutMessage': '再次登录时，您需要输入 ID 和密码。',
@@ -667,6 +756,27 @@ const _translations = <String, Map<String, String>>{
     'error.loginUnavailable': '目前无法登录，请重试。',
     'error.recordMismatch': '无法创建此账户。请检查 ID 和电子邮件是否与机构记录一致。',
     'error.emailNotConfirmed': '请先确认您的电子邮件再登录。',
+    'profilePhoto': '个人资料照片',
+    'changePhoto': '更换照片',
+    'takePhoto': '拍照',
+    'chooseFromLibrary': '从照片库选择',
+    'institutionalId': '机构 ID',
+    'readOnlyIdentityHint': '您的 ID 和电子邮件无法在此处更改。',
+    'profileUpdated': '个人资料已更新。',
+    'profilePhotoError': '无法打开或处理该照片，请选择另一张照片。',
+    'profileImageTooLarge': '请选择小于 5 MB 的照片。',
+    'profileUpdateError': '无法更新个人资料，请重试。',
+    'error.loginRequired': '您必须登录才能编辑个人资料。',
+    'error.profileTimeout': '更新个人资料时间过长，请重试。',
+    'changePasswordSubtitle': '请输入当前密码，然后选择一个新密码。',
+    'currentPassword': '当前密码',
+    'enterCurrentPassword': '请输入当前密码。',
+    'newPasswordDifferent': '新密码必须与当前密码不同。',
+    'passwordChanged': '密码已成功更改。',
+    'changePasswordError': '无法更改密码，请重试。',
+    'error.currentPassword': '当前密码不正确。',
+    'error.changePasswordTimeout': '更改密码时间过长，请重试。',
+    'error.changePasswordLogin': '您必须登录才能更改密码。',
   },
 };
 
@@ -701,4 +811,12 @@ const _errorKeys = <String, String>{
   'unable to log in right now. please try again.': 'error.loginUnavailable',
   'we could not create this account. check that the id and email match the institutional record.':
       'error.recordMismatch',
+  'you must be logged in to edit your profile.': 'error.loginRequired',
+  'enter your full name.': 'enterFullName',
+  'updating your profile took too long. please try again.':
+      'error.profileTimeout',
+  'the current password is incorrect.': 'error.currentPassword',
+  'changing the password took too long. please try again.':
+      'error.changePasswordTimeout',
+  'you must be logged in to change your password.': 'error.changePasswordLogin',
 };

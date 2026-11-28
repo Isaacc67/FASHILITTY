@@ -2,27 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
-import 'language_appearance_screen.dart';
+import '../widgets/auth/auth_scope.dart';
+import '../widgets/profile/profile_avatar.dart';
 import '../widgets/profile/profile_menu_tile.dart';
+import 'about_screen.dart';
+import 'change_password_screen.dart';
+import 'edit_profile_screen.dart';
+import 'language_appearance_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({required this.user, required this.onLogout, super.key});
 
   final AppUser user;
   final VoidCallback onLogout;
-
-  String get _initials {
-    final parts = user.fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) {
-      return parts.first.substring(0, 1).toUpperCase();
-    }
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
 
   String _accountLabel(AppLocalizations strings) => switch (user.role) {
     UserRole.reporter =>
@@ -93,8 +85,37 @@ class ProfileScreen extends StatelessWidget {
     onLogout();
   }
 
+  Future<void> _openEditProfile(BuildContext context, AppUser user) async {
+    final updatedUser = await Navigator.push<AppUser>(
+      context,
+      MaterialPageRoute(builder: (context) => EditProfileScreen(user: user)),
+    );
+    if (updatedUser != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).t('profileUpdated')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openChangePassword(BuildContext context) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (context) => const ChangePasswordScreen()),
+    );
+    if (changed == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).t('passwordChanged')),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final user = AuthScope.watch(context).currentUser ?? this.user;
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
@@ -118,17 +139,10 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Center(
-              child: CircleAvatar(
+              child: ProfileAvatar(
+                fullName: user.fullName,
+                avatarPath: user.avatarPath,
                 radius: 35,
-                backgroundColor: colors.surfaceContainerHighest,
-                child: Text(
-                  _initials,
-                  style: TextStyle(
-                    color: colors.onSurface,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -156,7 +170,7 @@ class ProfileScreen extends StatelessWidget {
             ProfileMenuTile(
               icon: Icons.edit_note_rounded,
               label: strings.editProfile,
-              onTap: () => _showComingSoon(context, strings.editProfile),
+              onTap: () => _openEditProfile(context, user),
             ),
             ProfileMenuTile(
               icon: Icons.notifications_none_rounded,
@@ -176,12 +190,15 @@ class ProfileScreen extends StatelessWidget {
             ProfileMenuTile(
               icon: Icons.lock_outline_rounded,
               label: strings.changePassword,
-              onTap: () => _showComingSoon(context, strings.changePassword),
+              onTap: () => _openChangePassword(context),
             ),
             ProfileMenuTile(
               icon: Icons.info_outline_rounded,
               label: strings.about,
-              onTap: () => _showComingSoon(context, strings.about),
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(builder: (context) => const AboutScreen()),
+              ),
             ),
             ProfileMenuTile(
               icon: Icons.logout_rounded,

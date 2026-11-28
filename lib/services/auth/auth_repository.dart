@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_user.dart';
@@ -22,6 +24,18 @@ abstract class AuthRepository extends ChangeNotifier {
   Future<void> requestPasswordReset({required String email});
 
   Future<void> updatePassword({required String newPassword});
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  Future<AppUser> updateProfile({
+    required String fullName,
+    Uint8List? avatarBytes,
+  });
+
+  Future<Uint8List?> loadProfileImage(String? avatarPath);
 
   Future<void> signOut();
 }

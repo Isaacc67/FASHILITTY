@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tarcare/main.dart';
@@ -156,6 +158,91 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('FASHILITTY'), findsOneWidget);
+  });
+
+  testWidgets('user can edit profile and open photo source choices', (
+    tester,
+  ) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.byTooltip('Open profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit Profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2414248'), findsOneWidget);
+    expect(find.text('student@example.com'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('change-profile-photo')));
+    await tester.pumpAndSettle();
+    expect(find.text('Take photo'), findsOneWidget);
+    expect(find.text('Choose from library'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField), 'Updated Student');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Updated Student'), findsOneWidget);
+    expect(find.text('Profile updated.'), findsOneWidget);
+  });
+
+  testWidgets('user can change password after confirming current password', (
+    tester,
+  ) async {
+    final authRepository = _TestAuthRepository();
+    await _login(
+      tester,
+      id: '2414248',
+      password: 'test-password',
+      authRepository: authRepository,
+    );
+    await tester.tap(find.byTooltip('Open profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change Password'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(3));
+    await tester.enterText(fields.at(0), 'wrong-password');
+    await tester.enterText(fields.at(1), 'NewPassword12!');
+    await tester.enterText(fields.at(2), 'NewPassword12!');
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Change Password'),
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Change Password'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The current password is incorrect.'), findsOneWidget);
+
+    await tester.enterText(fields.at(0), 'test-password');
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Change Password'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Change Password'));
+    await tester.pumpAndSettle();
+
+    expect(authRepository.activePassword, 'NewPassword12!');
+    expect(find.text('Password changed successfully.'), findsOneWidget);
+  });
+
+  testWidgets('about page shows localized FASHILITTY information', (
+    tester,
+  ) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.byTooltip('Open profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About FASHILITTY'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('About FASHILITTY'), findsOneWidget);
+    expect(find.text('FASHILITTY'), findsOneWidget);
+    expect(find.text('Version 1.0.0'), findsOneWidget);
+    expect(find.text('What you can do'), findsOneWidget);
+    expect(find.byKey(const Key('about-back-button')), findsOneWidget);
   });
 
   testWidgets('language and appearance update immediately', (tester) async {
@@ -318,8 +405,11 @@ FashilittyApp _testApp({
   );
 }
 
-Future<void> _openLogin(WidgetTester tester) async {
-  await tester.pumpWidget(_testApp());
+Future<void> _openLogin(
+  WidgetTester tester, {
+  _TestAuthRepository? authRepository,
+}) async {
+  await tester.pumpWidget(_testApp(authRepository: authRepository));
   await tester.tap(find.text('Log in'));
   await tester.pumpAndSettle();
 }
@@ -328,8 +418,9 @@ Future<void> _login(
   WidgetTester tester, {
   required String id,
   required String password,
+  _TestAuthRepository? authRepository,
 }) async {
-  await _openLogin(tester);
+  await _openLogin(tester, authRepository: authRepository);
   final fields = find.byType(TextFormField);
   await tester.enterText(fields.at(0), id);
   await tester.enterText(fields.at(1), password);
@@ -363,6 +454,10 @@ class _TestAuthRepository extends AuthRepository {
   AppUser? _currentUser;
   bool _isPasswordRecovery;
   String? passwordResetEmail;
+  Uint8List? profileImageBytes;
+  String _password = 'test-password';
+
+  String get activePassword => _password;
 
   @override
   AppUser? get currentUser => _currentUser;
@@ -378,7 +473,7 @@ class _TestAuthRepository extends AuthRepository {
     required String institutionalId,
     required String password,
   }) async {
-    if (password != 'test-password') {
+    if (password != _password) {
       throw const AuthException('The ID or password is incorrect.');
     }
     _currentUser = switch (institutionalId.toUpperCase()) {
@@ -451,6 +546,39 @@ class _TestAuthRepository extends AuthRepository {
     if (newPassword.length < 8) {
       throw const AuthException('Use at least 8 characters.');
     }
+    _password = newPassword;
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (currentPassword != _password) {
+      throw const AuthException('The current password is incorrect.');
+    }
+    _password = newPassword;
+  }
+
+  @override
+  Future<AppUser> updateProfile({
+    required String fullName,
+    Uint8List? avatarBytes,
+  }) async {
+    final user = _currentUser;
+    if (user == null) throw const AuthException('Not logged in.');
+    profileImageBytes = avatarBytes ?? profileImageBytes;
+    _currentUser = user.copyWith(
+      fullName: fullName.trim(),
+      avatarPath: avatarBytes == null ? user.avatarPath : 'test/avatar',
+    );
+    notifyListeners();
+    return _currentUser!;
+  }
+
+  @override
+  Future<Uint8List?> loadProfileImage(String? avatarPath) async {
+    return profileImageBytes;
   }
 
   @override

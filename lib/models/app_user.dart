@@ -10,6 +10,7 @@ class AppUser {
     required this.email,
     required this.accountType,
     required this.role,
+    this.avatarPath,
   });
 
   final String id;
@@ -18,6 +19,19 @@ class AppUser {
   final String email;
   final AccountType accountType;
   final UserRole role;
+  final String? avatarPath;
+
+  AppUser copyWith({String? fullName, String? avatarPath}) {
+    return AppUser(
+      id: id,
+      fullName: fullName ?? this.fullName,
+      institutionalId: institutionalId,
+      email: email,
+      accountType: accountType,
+      role: role,
+      avatarPath: avatarPath ?? this.avatarPath,
+    );
+  }
 }
 
 extension AccountTypeLabel on AccountType {
