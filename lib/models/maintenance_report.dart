@@ -36,7 +36,11 @@ class MaintenanceReport {
   }
 
   String get submittedDateLabel {
-    const months = [
+    return submittedDateLabelFor('en');
+  }
+
+  String submittedDateLabelFor(String languageCode) {
+    const englishMonths = [
       'Jan',
       'Feb',
       'Mar',
@@ -50,6 +54,24 @@ class MaintenanceReport {
       'Nov',
       'Dec',
     ];
+    const malayMonths = [
+      'Jan',
+      'Feb',
+      'Mac',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Ogo',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Dis',
+    ];
+    if (languageCode == 'zh') {
+      return '${submittedAt.year}年${submittedAt.month}月${submittedAt.day}日';
+    }
+    final months = languageCode == 'ms' ? malayMonths : englishMonths;
     return '${submittedAt.day} ${months[submittedAt.month - 1]} ${submittedAt.year}';
   }
 }

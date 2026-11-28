@@ -1,0 +1,36 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/app_user.dart';
+
+abstract class AuthRepository extends ChangeNotifier {
+  AppUser? get currentUser;
+  bool get isLoading;
+  bool get isPasswordRecovery;
+
+  Future<AppUser> signIn({
+    required String institutionalId,
+    required String password,
+  });
+
+  Future<AppUser?> register({
+    required String fullName,
+    required String institutionalId,
+    required String email,
+    required String password,
+  });
+
+  Future<void> requestPasswordReset({required String email});
+
+  Future<void> updatePassword({required String newPassword});
+
+  Future<void> signOut();
+}
+
+class AuthException implements Exception {
+  const AuthException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}

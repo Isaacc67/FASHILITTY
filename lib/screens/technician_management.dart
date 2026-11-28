@@ -1,17 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/maintenance_report.dart';
 import '../models/technician.dart';
+import '../services/users/technician_repository.dart';
 
 class TechnicianManagementScreen extends StatefulWidget {
   const TechnicianManagementScreen({
     required this.technicians,
     required this.reports,
+    required this.technicianRepository,
     super.key,
   });
 
   final List<Technician> technicians;
   final List<MaintenanceReport> reports;
+  final TechnicianRepository technicianRepository;
 
   @override
   State<TechnicianManagementScreen> createState() =>
@@ -30,141 +34,97 @@ class _TechnicianManagementScreenState
         .toList();
   }
 
-  Future<void> _openTechnicianForm([Technician? technician]) async {
-    final nameController = TextEditingController(text: technician?.name ?? '');
+  Future<void> _editTechnician(Technician technician) async {
+    final strings = AppLocalizations.of(context);
     final specialtyController = TextEditingController(
-      text: technician?.specialty ?? '',
+      text: technician.specialty,
     );
-    final oldAssignmentLabel = technician?.assignmentLabel;
+    final oldAssignmentLabel = technician.assignmentLabel;
 
-    final saved = await showDialog<bool>(
+    final specialty = await showDialog<String>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          scrollable: true,
-          title: Text(
-            technician == null ? 'Add Technician' : 'Edit Technician',
+      builder: (context) => AlertDialog(
+        title: Text(strings.t('editTechnician', {'name': technician.name})),
+        content: TextField(
+          controller: specialtyController,
+          decoration: InputDecoration(labelText: strings.t('specialty')),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(strings.cancel),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Name'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: specialtyController,
-                decoration: const InputDecoration(labelText: 'Specialty'),
-              ),
-            ],
+          FilledButton(
+            onPressed: () {
+              final value = specialtyController.text.trim();
+              if (value.isNotEmpty) Navigator.pop(context, value);
+            },
+            child: Text(strings.t('save')),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (nameController.text.trim().isEmpty ||
-                    specialtyController.text.trim().isEmpty) {
-                  return;
-                }
-                Navigator.pop(context, true);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
-
-    if (saved == true) {
-      setState(() {
-        if (technician == null) {
-          widget.technicians.add(
-            Technician(
-              name: nameController.text.trim(),
-              specialty: specialtyController.text.trim(),
-            ),
-          );
-        } else {
-          technician.name = nameController.text.trim();
-          technician.specialty = specialtyController.text.trim();
-          for (final report in widget.reports) {
-            if (report.assignedTechnician == oldAssignmentLabel) {
-              report.assignedTechnician = technician.assignmentLabel;
-            }
-          }
-        }
-      });
-    }
-
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    nameController.dispose();
     specialtyController.dispose();
-  }
+    if (specialty == null) return;
 
-  Future<void> _removeTechnician(Technician technician) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Remove Technician'),
-          content: Text(
-            'Remove ${technician.name}? Their assigned reports will become unassigned.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true) {
+    final previousSpecialty = technician.specialty;
+    technician.specialty = specialty;
+    try {
+      await widget.technicianRepository.updateTechnician(technician);
+      if (!mounted) return;
       setState(() {
         for (final report in widget.reports) {
-          if (report.assignedTechnician == technician.assignmentLabel) {
-            report.assignedTechnician = 'Unassigned';
+          if (report.assignedTechnician == oldAssignmentLabel) {
+            report.assignedTechnician = technician.assignmentLabel;
           }
         }
-        widget.technicians.remove(technician);
       });
+    } on TechnicianRepositoryException catch (error) {
+      technician.specialty = previousSpecialty;
+      if (mounted) _showError(error.message);
     }
+  }
+
+  Future<void> _setAvailability(Technician technician, bool isAvailable) async {
+    final previousValue = technician.isAvailable;
+    setState(() => technician.isAvailable = isAvailable);
+    try {
+      await widget.technicianRepository.updateTechnician(technician);
+    } on TechnicianRepositoryException catch (error) {
+      if (!mounted) return;
+      setState(() => technician.isAvailable = previousValue);
+      _showError(error.message);
+    }
+  }
+
+  void _showError(String message) {
+    final localizedMessage = AppLocalizations.of(context).errorMessage(message);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(localizedMessage)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leadingWidth: 72,
         leading: TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Back'),
+          child: Text(strings.back),
         ),
-        title: const Text('Technicians'),
+        title: Text(strings.t('technicians')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          FilledButton(
-            onPressed: _openTechnicianForm,
-            child: const Text('Add Technician'),
-          ),
-          const SizedBox(height: 16),
           if (widget.technicians.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No technicians added.'),
+                padding: const EdgeInsets.all(16),
+                child: Text(strings.t('noTechnicians')),
               ),
             ),
           for (final technician in widget.technicians)
@@ -178,39 +138,36 @@ class _TechnicianManagementScreenState
                       technician.name,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Text('Specialty: ${technician.specialty}'),
+                    Text(technician.institutionalId),
+                    Text(
+                      strings.t('specialtyLabel', {
+                        'value': strings.dataLabel(technician.specialty),
+                      }),
+                    ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Expanded(child: Text('Available for assignment')),
+                        Expanded(child: Text(strings.t('availableAssignment'))),
                         Switch(
                           value: technician.isAvailable,
-                          onChanged: (value) {
-                            setState(() => technician.isAvailable = value);
-                          },
+                          onChanged: (value) =>
+                              _setAvailability(technician, value),
                         ),
                       ],
                     ),
                     if (_activeReportsFor(technician).isEmpty)
-                      const Text('No active assignment')
+                      Text(strings.t('noActiveAssignment'))
                     else ...[
-                      const Text('Active assignments:'),
+                      Text(strings.t('activeAssignments')),
                       for (final report in _activeReportsFor(technician))
                         Text('${report.id} · ${report.title}'),
                     ],
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => _openTechnicianForm(technician),
-                          child: const Text('Edit'),
-                        ),
-                        TextButton(
-                          onPressed: () => _removeTechnician(technician),
-                          child: const Text('Remove'),
-                        ),
-                      ],
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => _editTechnician(technician),
+                        child: Text(strings.t('editSpecialty')),
+                      ),
                     ),
                   ],
                 ),

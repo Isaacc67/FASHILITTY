@@ -1,13 +1,14 @@
-# TARCare
+# FASHILITTY
 
-TARCare is a Flutter mobile application for reporting and managing campus facility maintenance issues. Reporters submit evidence and follow progress, while authorized administrators prioritize reports, assign maintenance staff and record status updates.
+FASHILITTY is a Flutter mobile application for reporting and managing campus facility maintenance issues. Reporters submit evidence and follow progress, while authorized administrators prioritize reports, assign maintenance staff and record status updates.
 
 ## Current state
 
 The repository contains an interactive Week 3 application flow built with the
 same core Flutter concepts used in the practical exercises:
 
-- Role selection
+- Mock student/staff authentication and registration
+- Role-based reporter, technician and administrator routing
 - Reporter dashboard
 - Validated create-report form
 - Shared reporter-to-administrator report flow
@@ -28,16 +29,19 @@ Supabase will be added in the next development milestone.
 - Online reporter-to-administrator workflow before offline synchronization
 
 Detailed requirements, decisions, delivery planning and team responsibilities are
-maintained in the [TARCare Planning document](https://docs.google.com/document/d/1bAo9QXMGQ5Yg-5EfX47UMpocPvQWjwP5e6Gn1rJl8lc/edit).
+maintained in the [FASHILITTY Planning document](https://docs.google.com/document/d/1bAo9QXMGQ5Yg-5EfX47UMpocPvQWjwP5e6Gn1rJl8lc/edit).
 
 ## Run and verify
 
 ```shell
 flutter pub get
-flutter run
+flutter run --dart-define-from-file=config/supabase.json
 flutter analyze
 flutter test
 ```
+
+Supabase configuration is required. See `supabase/README.md` for database and
+Edge Function setup.
 
 ## Team modules
 

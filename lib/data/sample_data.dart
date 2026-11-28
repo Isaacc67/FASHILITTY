@@ -9,7 +9,7 @@ final List<MaintenanceReport> sampleReports = [
     description: 'The air conditioner does not turn on.',
     status: 'In Progress',
     priority: 'High',
-    assignedTechnician: 'Jane (Electrical)',
+    assignedTechnician: 'Unassigned',
     submittedAt: DateTime(2026, 11, 18),
   ),
   MaintenanceReport(
@@ -20,7 +20,7 @@ final List<MaintenanceReport> sampleReports = [
     description: 'One chair has a broken leg and is unsafe to use.',
     status: 'Resolved',
     priority: 'Medium',
-    assignedTechnician: 'Joe (General)',
+    assignedTechnician: 'Unassigned',
     submittedAt: DateTime(2026, 11, 17),
   ),
 ];

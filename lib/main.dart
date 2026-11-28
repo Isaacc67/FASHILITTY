@@ -1,33 +1,109 @@
-  import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'screens/login.dart';
+import 'config/app_config.dart';
+import 'l10n/app_localizations.dart';
+import 'screens/auth/auth_gate.dart';
+import 'services/auth/auth_repository.dart';
+import 'services/auth/supabase_auth_repository.dart';
+import 'services/users/supabase_technician_repository.dart';
+import 'services/users/technician_repository.dart';
+import 'settings/app_settings_controller.dart';
+import 'theme/app_theme.dart';
+import 'widgets/auth/auth_scope.dart';
+import 'widgets/settings/settings_scope.dart';
 
-void main() {
-  runApp(const TarCareApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (!AppConfig.hasSupabaseConfiguration) {
+    runApp(const _ConfigurationErrorApp());
+    return;
+  }
+
+  // Start listening for auth callbacks before Supabase finishes processing the
+  // initial deep link. Otherwise a password-recovery event can be missed when
+  // the email link launches a fully closed app.
+  final supabaseInitialization = Supabase.initialize(
+    url: AppConfig.supabaseUrl,
+    publishableKey: AppConfig.supabasePublishableKey,
+  );
+  final client = Supabase.instance.client;
+  final authRepository = SupabaseAuthRepository(client);
+  final settingsController = AppSettingsController();
+  await Future.wait([supabaseInitialization, settingsController.load()]);
+
+  runApp(
+    FashilittyApp(
+      authRepository: authRepository,
+      technicianRepository: SupabaseTechnicianRepository(client),
+      settingsController: settingsController,
+    ),
+  );
 }
 
-class TarCareApp extends StatelessWidget {
-  const TarCareApp({super.key});
+class FashilittyApp extends StatelessWidget {
+  FashilittyApp({
+    required this.authRepository,
+    required this.technicianRepository,
+    AppSettingsController? settingsController,
+    super.key,
+  }) : settingsController = settingsController ?? AppSettingsController();
+
+  final AuthRepository authRepository;
+  final TechnicianRepository technicianRepository;
+  final AppSettingsController settingsController;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsScope(
+      controller: settingsController,
+      child: AnimatedBuilder(
+        animation: settingsController,
+        builder: (context, _) => AuthScope(
+          repository: authRepository,
+          child: MaterialApp(
+            title: 'FASHILITTY',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: settingsController.themeMode,
+            locale: settingsController.locale,
+            supportedLocales: const [Locale('en'), Locale('ms'), Locale('zh')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            home: AuthGate(technicianRepository: technicianRepository),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfigurationErrorApp extends StatelessWidget {
+  const _ConfigurationErrorApp();
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TARCare',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00796B)),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF4F7F6),
-        appBarTheme: const AppBarTheme(centerTitle: false),
-        cardTheme: const CardThemeData(
-          elevation: 1,
-          margin: EdgeInsets.only(bottom: 12),
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
+      title: 'FASHILITTY',
+      theme: AppTheme.light,
+      home: const Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+              child: Text(
+                'Supabase configuration is missing. Run the app with '
+                '--dart-define-from-file=config/supabase.json.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
         ),
       ),
-      home: const LoginScreen(),
     );
   }
 }

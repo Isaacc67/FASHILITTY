@@ -1,18 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
+import '../models/app_user.dart';
 import '../models/maintenance_report.dart';
 import '../models/technician.dart';
+import '../services/users/technician_repository.dart';
+import 'profile_screen.dart';
 import 'technician_management.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({
     required this.reports,
-    required this.technicians,
+    required this.technicianRepository,
     super.key,
+    this.user,
+    this.onLogout,
   });
 
   final List<MaintenanceReport> reports;
-  final List<Technician> technicians;
+  final TechnicianRepository technicianRepository;
+  final AppUser? user;
+  final VoidCallback? onLogout;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -35,11 +43,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   ];
 
   String _selectedFilter = 'All';
+  final List<Technician> _technicians = [];
+  bool _techniciansLoading = true;
+  String? _techniciansError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTechnicians();
+  }
+
+  Future<void> _loadTechnicians() async {
+    try {
+      final technicians = await widget.technicianRepository.fetchTechnicians();
+      if (!mounted) return;
+      setState(() {
+        _technicians
+          ..clear()
+          ..addAll(technicians);
+        _techniciansError = null;
+        _techniciansLoading = false;
+      });
+    } on TechnicianRepositoryException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _techniciansError = error.message;
+        _techniciansLoading = false;
+      });
+    }
+  }
 
   List<String> _technicianOptions(String currentTechnician) {
     return [
       'Unassigned',
-      for (final technician in widget.technicians)
+      for (final technician in _technicians)
         if (technician.isAvailable ||
             technician.assignmentLabel == currentTechnician)
           technician.assignmentLabel,
@@ -51,18 +88,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => TechnicianManagementScreen(
-          technicians: widget.technicians,
+          technicians: _technicians,
+          technicianRepository: widget.technicianRepository,
           reports: widget.reports,
         ),
       ),
     );
 
     if (mounted) {
-      setState(() {});
+      await _loadTechnicians();
     }
   }
 
   Future<void> _manageReport(MaintenanceReport report) async {
+    final strings = AppLocalizations.of(context);
     var selectedStatus = report.status;
     var selectedPriority = report.priority;
     var selectedTechnician = report.assignedTechnician;
@@ -86,7 +125,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Manage Report',
+                      strings.t('manageReport'),
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 4),
@@ -94,12 +133,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     const SizedBox(height: 20),
                     DropdownButtonFormField<String>(
                       initialValue: selectedPriority,
-                      decoration: const InputDecoration(labelText: 'Priority'),
+                      decoration: InputDecoration(
+                        labelText: strings.t('priority'),
+                      ),
                       items: _priorities
                           .map(
                             (priority) => DropdownMenuItem(
                               value: priority,
-                              child: Text(priority),
+                              child: Text(strings.dataLabel(priority)),
                             ),
                           )
                           .toList(),
@@ -112,14 +153,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: selectedTechnician,
-                      decoration: const InputDecoration(
-                        labelText: 'Assigned technician',
+                      decoration: InputDecoration(
+                        labelText: strings.t('assignedTechnician'),
                       ),
                       items: _technicianOptions(selectedTechnician)
                           .map(
                             (technician) => DropdownMenuItem(
                               value: technician,
-                              child: Text(technician),
+                              child: Text(strings.dataLabel(technician)),
                             ),
                           )
                           .toList(),
@@ -132,12 +173,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: selectedStatus,
-                      decoration: const InputDecoration(labelText: 'Status'),
+                      decoration: InputDecoration(
+                        labelText: strings.t('status'),
+                      ),
                       items: _statuses
                           .map(
                             (status) => DropdownMenuItem(
                               value: status,
-                              child: Text(status),
+                              child: Text(strings.dataLabel(status)),
                             ),
                           )
                           .toList(),
@@ -155,7 +198,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         report.status = selectedStatus;
                         Navigator.pop(context, true);
                       },
-                      child: const Text('Save Changes'),
+                      child: Text(strings.t('saveChanges')),
                     ),
                   ],
                 ),
@@ -169,16 +212,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (saved == true && mounted) {
       setState(() {});
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Changes saved.')));
+          .showSnackBar(SnackBar(content: Text(strings.t('changesSaved'))));
     }
+  }
+
+  void _openProfile() {
+    final user = widget.user;
+    final onLogout = widget.onLogout;
+    if (user == null || onLogout == null) return;
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProfileScreen(user: user, onLogout: onLogout),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     final openCount = widget.reports
         .where((report) => report.status != 'Resolved')
         .length;
-    final availableTechnicianCount = widget.technicians
+    final availableTechnicianCount = _technicians
         .where((technician) => technician.isAvailable)
         .length;
     final displayedReports = widget.reports.where((report) {
@@ -194,16 +250,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leadingWidth: 72,
-        leading: TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Back'),
-        ),
-        title: const Text('Administrator Dashboard'),
+        title: Text(strings.t('administratorDashboard')),
+        actions: [
+          if (widget.onLogout != null)
+            IconButton(
+              onPressed: _openProfile,
+              tooltip: strings.t('openProfile'),
+              icon: const Icon(Icons.account_circle_outlined),
+            ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.user != null) ...[
+            Text(
+              strings.t('welcome', {'name': widget.user!.fullName}),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            Text(
+              '${widget.user!.institutionalId} · '
+              '${strings.t('roleAdministrator')}',
+            ),
+            const SizedBox(height: 20),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -211,8 +281,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      '$openCount open · ${widget.reports.length} total reports\n'
-                      '$availableTechnicianCount technicians available',
+                      strings.t('reportCounts', {
+                        'open': openCount,
+                        'total': widget.reports.length,
+                        'available': availableTechnicianCount,
+                      }),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
@@ -220,9 +293,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ),
           ),
+          if (_techniciansLoading) const LinearProgressIndicator(),
+          if (_techniciansError != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  strings.t('techniciansLoadError', {
+                    'error': _techniciansError!,
+                  }),
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
           Text(
-            'Maintenance Reports',
+            strings.t('maintenanceReports'),
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 12),
@@ -232,7 +317,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             children: [
               for (final filter in _filters)
                 ChoiceChip(
-                  label: Text(filter),
+                  label: Text(strings.dataLabel(filter)),
                   selected: _selectedFilter == filter,
                   onSelected: (_) {
                     setState(() {
@@ -244,10 +329,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
           const SizedBox(height: 16),
           if (displayedReports.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('No reports match this filter.'),
+                padding: const EdgeInsets.all(20),
+                child: Text(strings.t('noReportsFilter')),
               ),
             ),
           for (final report in displayedReports)
@@ -268,22 +353,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
-                          const Text('Edit'),
+                          Text(strings.t('edit')),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text('${report.id} · ${report.submittedDateLabel}'),
-                      Text('${report.location} · ${report.category}'),
+                      Text(
+                        '${report.id} · '
+                        '${report.submittedDateLabelFor(strings.locale.languageCode)}',
+                      ),
+                      Text(
+                        '${report.location} · '
+                        '${strings.dataLabel(report.category)}',
+                      ),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 8,
                         runSpacing: 4,
                         children: [
-                          Chip(label: Text(report.priority)),
-                          Chip(label: Text(report.status)),
+                          Chip(label: Text(strings.dataLabel(report.priority))),
+                          Chip(label: Text(strings.dataLabel(report.status))),
                         ],
                       ),
-                      Text('Assigned to: ${report.assignedTechnician}'),
+                      Text(
+                        strings.t('assignedTo', {
+                          'name': strings.dataLabel(report.assignedTechnician),
+                        }),
+                      ),
                     ],
                   ),
                 ),
@@ -292,7 +387,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: _manageTechnicians,
-            child: const Text('Manage Technicians'),
+            child: Text(strings.t('manageTechnicians')),
           ),
         ],
       ),

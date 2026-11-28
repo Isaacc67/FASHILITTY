@@ -53,3 +53,6 @@ app.*.map.json
 /.edge-headless/
 /presentation_assets/
 /output/
+
+# Local Supabase client configuration
+/config/supabase.json

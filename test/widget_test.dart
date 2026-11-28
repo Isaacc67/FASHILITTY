@@ -1,120 +1,479 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tarcare/main.dart';
+import 'package:tarcare/models/app_user.dart';
+import 'package:tarcare/models/technician.dart';
+import 'package:tarcare/services/auth/auth_repository.dart';
+import 'package:tarcare/services/users/technician_repository.dart';
+import 'package:tarcare/settings/app_settings_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('shows TARCare role selection screen', (tester) async {
-    await tester.pumpWidget(const TarCareApp());
+  test('language and appearance preferences persist', () async {
+    SharedPreferences.setMockInitialValues({});
+    final firstController = AppSettingsController();
+    await firstController.load();
+    await firstController.setLanguage(AppLanguage.chinese);
+    await firstController.setThemeMode(ThemeMode.dark);
 
-    expect(find.text('TARCare'), findsWidgets);
-    expect(find.text('Reporter'), findsOneWidget);
-    expect(find.text('Administrator'), findsOneWidget);
+    final restoredController = AppSettingsController();
+    await restoredController.load();
+
+    expect(restoredController.language, AppLanguage.chinese);
+    expect(restoredController.themeMode, ThemeMode.dark);
   });
 
-  testWidgets('opens reporter dashboard', (tester) async {
-    await tester.pumpWidget(const TarCareApp());
+  testWidgets('shows the FASHILITTY start page', (tester) async {
+    await tester.pumpWidget(_testApp());
 
-    await tester.tap(find.text('Reporter'));
+    expect(find.text('FASHILITTY'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
+  });
+
+  testWidgets('Malay localizes the start and login screens', (tester) async {
+    final settings = AppSettingsController();
+    await settings.setLanguage(AppLanguage.malay);
+    await tester.pumpWidget(_testApp(settingsController: settings));
+
+    expect(find.text('Log masuk'), findsOneWidget);
+    expect(find.text('Cipta akaun'), findsOneWidget);
+
+    await tester.tap(find.text('Log masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID pengguna'), findsOneWidget);
+    expect(find.text('Kata laluan'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Log masuk'));
+    await tester.pump();
+    expect(find.text('Masukkan ID pelajar atau staf anda.'), findsOneWidget);
+    expect(find.text('Masukkan kata laluan anda.'), findsOneWidget);
+  });
+
+  testWidgets('Chinese localizes dashboards and report details', (
+    tester,
+  ) async {
+    final settings = AppSettingsController();
+    await settings.setLanguage(AppLanguage.chinese);
+    final authRepository = _TestAuthRepository();
+    await authRepository.signIn(
+      institutionalId: '2414248',
+      password: 'test-password',
+    );
+    await tester.pumpWidget(
+      _testApp(authRepository: authRepository, settingsController: settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('报告者主页'), findsOneWidget);
+    expect(find.text('欢迎，Test Student'), findsOneWidget);
+    expect(find.text('我的报告'), findsOneWidget);
+
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+    expect(find.text('进度'), findsOneWidget);
+    expect(find.text('状态：进行中'), findsOneWidget);
+    expect(find.text('类别：电气'), findsOneWidget);
+  });
+
+  testWidgets('validates empty login credentials', (tester) async {
+    await _openLogin(tester);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
+    await tester.pump();
+
+    expect(find.text('Enter your student or staff ID.'), findsOneWidget);
+    expect(find.text('Enter your password.'), findsOneWidget);
+  });
+
+  testWidgets('incorrect password appears as an inline error', (tester) async {
+    await _openLogin(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '2414248');
+    await tester.enterText(fields.at(1), 'wrong-password');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('auth-error-banner')), findsOneWidget);
+    expect(find.text('The ID or password is incorrect.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('forgot password requests a reset email', (tester) async {
+    final authRepository = _TestAuthRepository();
+    await tester.pumpWidget(_testApp(authRepository: authRepository));
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Can’t log in?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Forgot password'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'student@example.com');
+    await tester.tap(find.text('Send reset link'));
+    await tester.pumpAndSettle();
+
+    expect(authRepository.passwordResetEmail, 'student@example.com');
+    expect(find.text('Check your email'), findsOneWidget);
+    expect(find.text('Back to login'), findsOneWidget);
+  });
+
+  testWidgets('recovery link opens the new password form', (tester) async {
+    await tester.pumpWidget(
+      _testApp(authRepository: _TestAuthRepository(passwordRecovery: true)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create new password'), findsOneWidget);
+    expect(find.text('New password'), findsOneWidget);
+    expect(find.text('Confirm new password'), findsOneWidget);
+  });
+
+  testWidgets('production login does not display demo accounts', (
+    tester,
+  ) async {
+    await _openLogin(tester);
+
+    expect(find.text('View demo accounts'), findsNothing);
+    expect(find.textContaining('Student123!'), findsNothing);
+  });
+
+  testWidgets('reporter can log in and log out', (tester) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+
+    expect(find.text('Reporter Dashboard'), findsOneWidget);
+    expect(find.text('Welcome, Test Student'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Open profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Test Student'), findsOneWidget);
+    expect(find.text('Student account'), findsOneWidget);
+    expect(find.text('About FASHILITTY'), findsOneWidget);
+
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FASHILITTY'), findsOneWidget);
+  });
+
+  testWidgets('language and appearance update immediately', (tester) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.byTooltip('Open profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Language and appearance'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('English'), findsOneWidget);
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Bahasa Melayu'), findsNothing);
+    expect(find.text('中文'), findsNothing);
+
+    await tester.tap(find.text('Language'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bahasa Melayu'), findsOneWidget);
+    expect(find.text('中文'), findsOneWidget);
+
+    await tester.tap(find.text('Bahasa Melayu'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('close-preference-sheet')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bahasa dan paparan'), findsOneWidget);
+    expect(find.text('Bahasa'), findsOneWidget);
+    expect(find.text('Paparan'), findsOneWidget);
+
+    await tester.tap(find.text('Paparan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cerah'), findsWidgets);
+    expect(find.text('Gelap'), findsOneWidget);
+    await tester.tap(find.text('Gelap'));
+    await tester.pumpAndSettle();
+
+    final scaffoldContext = tester.element(find.byType(Scaffold).last);
+    expect(Theme.of(scaffoldContext).brightness, Brightness.dark);
+
+    await tester.tap(find.byKey(const Key('close-preference-sheet')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Bahasa dan paparan'), findsOneWidget);
+    expect(find.text('Log keluar'), findsOneWidget);
+  });
+
+  testWidgets('administrator is routed to the admin dashboard', (tester) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+
+    expect(find.text('Administrator Dashboard'), findsOneWidget);
+    expect(find.text('Welcome, Test Administrator'), findsOneWidget);
+  });
+
+  testWidgets('technician is routed to assigned jobs', (tester) async {
+    await _login(tester, id: 'TECH001', password: 'test-password');
+
+    expect(find.text('Technician Dashboard'), findsOneWidget);
+    expect(find.text('Assigned jobs'), findsOneWidget);
+    expect(find.text('You do not have any assigned jobs.'), findsOneWidget);
+  });
+
+  testWidgets('registered student is assigned the reporter role', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_testApp());
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'New Student');
+    await tester.enterText(fields.at(1), '2414249');
+    await tester.enterText(fields.at(2), 'student@example.com');
+    await tester.enterText(fields.at(3), 'NewStudent1');
+    await tester.enterText(fields.at(4), 'NewStudent1');
+    await tester.ensureVisible(
+      find.widgetWithText(ElevatedButton, 'Create account'),
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
     await tester.pumpAndSettle();
 
     expect(find.text('Reporter Dashboard'), findsOneWidget);
-    expect(find.text('My Reports'), findsOneWidget);
+    expect(find.text('Welcome, New Student'), findsOneWidget);
   });
 
-  testWidgets('administrator can view and add technicians', (tester) async {
-    await tester.pumpWidget(const TarCareApp());
-
-    await tester.tap(find.text('Administrator'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Manage Technicians'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Aiman'), findsOneWidget);
-    expect(find.text('Farah'), findsOneWidget);
-    expect(find.text('Kumar'), findsOneWidget);
-
-    await tester.tap(find.text('Add Technician'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), 'Lina');
-    await tester.enterText(find.byType(TextField).at(1), 'IT Support');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Lina'), findsOneWidget);
-    expect(find.text('Specialty: IT Support'), findsOneWidget);
-  });
-
-  testWidgets('validates an empty maintenance report', (tester) async {
-    await tester.pumpWidget(const TarCareApp());
-    await tester.tap(find.text('Reporter'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New Report'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('Submit Report'));
-    await tester.tap(find.text('Submit Report'));
-    await tester.pump();
-
-    expect(find.text('Please enter a problem title.'), findsOneWidget);
-    expect(find.text('Please select a location.'), findsOneWidget);
-    expect(find.text('Please select a category.'), findsOneWidget);
-    expect(find.text('Please describe the problem.'), findsOneWidget);
-  });
-
-  testWidgets('shares a report update between reporter and administrator', (
+  testWidgets('registration shows a live password strength indicator', (
     tester,
   ) async {
-    const reportTitle = 'Library ceiling light';
-
-    await tester.pumpWidget(const TarCareApp());
-    await tester.tap(find.text('Reporter'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New Report'));
+    await tester.pumpWidget(_testApp());
+    await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).at(0), reportTitle);
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(0));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('K105').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Electrical').last);
-    await tester.pumpAndSettle();
     await tester.enterText(
-      find.byType(TextFormField).at(1),
-      'The ceiling light is flickering continuously.',
+      find.byType(TextFormField).at(3),
+      'StrongPassword12!',
     );
-    await tester.ensureVisible(find.text('Submit Report'));
-    await tester.tap(find.text('Submit Report'));
-    await tester.pumpAndSettle();
+    await tester.pump();
 
-    expect(find.text(reportTitle), findsOneWidget);
-    await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Administrator'));
-    await tester.pumpAndSettle();
-
-    expect(find.text(reportTitle), findsOneWidget);
-    await tester.tap(find.text(reportTitle));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('In Progress').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save Changes'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reporter'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(reportTitle));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Status: In Progress'), findsOneWidget);
-    expect(find.text('Maintenance work started'), findsOneWidget);
+    expect(
+      find.byKey(const Key('password-strength-indicator')),
+      findsOneWidget,
+    );
+    expect(find.text('Strong'), findsOneWidget);
   });
+
+  testWidgets('unknown institutional ID appears as an inline error', (
+    tester,
+  ) async {
+    await _openAndFillRegistration(tester, institutionalId: '9999999');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('auth-error-banner')), findsOneWidget);
+    expect(
+      find.text('This ID is not listed in the institutional directory.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('duplicate institutional ID appears as an inline error', (
+    tester,
+  ) async {
+    await _openAndFillRegistration(tester, institutionalId: '2414248');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('auth-error-banner')), findsOneWidget);
+    expect(
+      find.text('An account has already been registered with this ID.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('student IDs must contain exactly seven digits', (tester) async {
+    await _openLogin(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '24142488');
+    await tester.enterText(fields.at(1), 'test-password');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
+    await tester.pump();
+
+    expect(
+      find.text('Student ID must contain exactly 7 numbers.'),
+      findsOneWidget,
+    );
+  });
+}
+
+FashilittyApp _testApp({
+  _TestAuthRepository? authRepository,
+  AppSettingsController? settingsController,
+}) {
+  return FashilittyApp(
+    authRepository: authRepository ?? _TestAuthRepository(),
+    technicianRepository: _TestTechnicianRepository(),
+    settingsController: settingsController,
+  );
+}
+
+Future<void> _openLogin(WidgetTester tester) async {
+  await tester.pumpWidget(_testApp());
+  await tester.tap(find.text('Log in'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _login(
+  WidgetTester tester, {
+  required String id,
+  required String password,
+}) async {
+  await _openLogin(tester);
+  final fields = find.byType(TextFormField);
+  await tester.enterText(fields.at(0), id);
+  await tester.enterText(fields.at(1), password);
+  await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openAndFillRegistration(
+  WidgetTester tester, {
+  required String institutionalId,
+}) async {
+  await tester.pumpWidget(_testApp());
+  await tester.tap(find.text('Create account'));
+  await tester.pumpAndSettle();
+
+  final fields = find.byType(TextFormField);
+  await tester.enterText(fields.at(0), 'Test User');
+  await tester.enterText(fields.at(1), institutionalId);
+  await tester.enterText(fields.at(2), 'student@example.com');
+  await tester.enterText(fields.at(3), 'NewStudent1');
+  await tester.enterText(fields.at(4), 'NewStudent1');
+  await tester.ensureVisible(
+    find.widgetWithText(ElevatedButton, 'Create account'),
+  );
+}
+
+class _TestAuthRepository extends AuthRepository {
+  _TestAuthRepository({bool passwordRecovery = false})
+    : _isPasswordRecovery = passwordRecovery;
+
+  AppUser? _currentUser;
+  bool _isPasswordRecovery;
+  String? passwordResetEmail;
+
+  @override
+  AppUser? get currentUser => _currentUser;
+
+  @override
+  bool get isLoading => false;
+
+  @override
+  bool get isPasswordRecovery => _isPasswordRecovery;
+
+  @override
+  Future<AppUser> signIn({
+    required String institutionalId,
+    required String password,
+  }) async {
+    if (password != 'test-password') {
+      throw const AuthException('The ID or password is incorrect.');
+    }
+    _currentUser = switch (institutionalId.toUpperCase()) {
+      '2414248' => const AppUser(
+        id: 'test-student',
+        fullName: 'Test Student',
+        institutionalId: '2414248',
+        email: 'student@example.com',
+        accountType: AccountType.student,
+        role: UserRole.reporter,
+      ),
+      'ADM001' => const AppUser(
+        id: 'test-admin',
+        fullName: 'Test Administrator',
+        institutionalId: 'ADM001',
+        email: 'admin@example.com',
+        accountType: AccountType.staff,
+        role: UserRole.administrator,
+      ),
+      'TECH001' => const AppUser(
+        id: 'test-technician',
+        fullName: 'Test Technician',
+        institutionalId: 'TECH001',
+        email: 'technician@example.com',
+        accountType: AccountType.staff,
+        role: UserRole.technician,
+      ),
+      _ => throw const AuthException('The ID or password is incorrect.'),
+    };
+    notifyListeners();
+    return _currentUser!;
+  }
+
+  @override
+  Future<AppUser?> register({
+    required String fullName,
+    required String institutionalId,
+    required String email,
+    required String password,
+  }) async {
+    if (institutionalId == '9999999') {
+      throw const AuthException(
+        'This ID is not listed in the institutional directory.',
+      );
+    }
+    if (institutionalId == '2414248') {
+      throw const AuthException(
+        'An account has already been registered with this ID.',
+      );
+    }
+    _currentUser = AppUser(
+      id: 'test-registration',
+      fullName: fullName,
+      institutionalId: institutionalId,
+      email: email,
+      accountType: AccountType.student,
+      role: UserRole.reporter,
+    );
+    notifyListeners();
+    return _currentUser;
+  }
+
+  @override
+  Future<void> requestPasswordReset({required String email}) async {
+    passwordResetEmail = email;
+  }
+
+  @override
+  Future<void> updatePassword({required String newPassword}) async {
+    if (newPassword.length < 8) {
+      throw const AuthException('Use at least 8 characters.');
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    _currentUser = null;
+    _isPasswordRecovery = false;
+    notifyListeners();
+  }
+}
+
+class _TestTechnicianRepository implements TechnicianRepository {
+  @override
+  Future<List<Technician>> fetchTechnicians() async {
+    return [
+      Technician(
+        id: 'test-technician',
+        institutionalId: 'TECH001',
+        name: 'Test Technician',
+        specialty: 'General',
+      ),
+    ];
+  }
+
+  @override
+  Future<void> updateTechnician(Technician technician) async {}
 }

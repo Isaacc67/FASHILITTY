@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/maintenance_report.dart';
 
 class CreateReportScreen extends StatefulWidget {
@@ -48,15 +49,16 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leadingWidth: 72,
         leading: TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Back'),
+          child: Text(strings.back),
         ),
-        title: const Text('Create Report'),
+        title: Text(strings.t('createReport')),
       ),
       body: Form(
         key: _formKey,
@@ -65,13 +67,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           children: [
             TextFormField(
               controller: _titleController,
-              decoration: const InputDecoration(
-                labelText: 'Problem title',
+              decoration: InputDecoration(
+                labelText: strings.t('problemTitle'),
                 border: OutlineInputBorder(),
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Please enter a problem title.';
+                  return strings.t('enterProblemTitle');
                 }
                 return null;
               },
@@ -79,8 +81,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _selectedLocation,
-              decoration: const InputDecoration(
-                labelText: 'Location',
+              decoration: InputDecoration(
+                labelText: strings.t('location'),
                 border: OutlineInputBorder(),
               ),
               items: _locations
@@ -98,7 +100,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               },
               validator: (value) {
                 if (value == null) {
-                  return 'Please select a location.';
+                  return strings.t('selectLocation');
                 }
                 return null;
               },
@@ -106,15 +108,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _selectedCategory,
-              decoration: const InputDecoration(
-                labelText: 'Category',
+              decoration: InputDecoration(
+                labelText: strings.t('category'),
                 border: OutlineInputBorder(),
               ),
               items: _categories
                   .map(
                     (category) => DropdownMenuItem(
                       value: category,
-                      child: Text(category),
+                      child: Text(strings.dataLabel(category)),
                     ),
                   )
                   .toList(),
@@ -125,7 +127,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               },
               validator: (value) {
                 if (value == null) {
-                  return 'Please select a category.';
+                  return strings.t('selectCategory');
                 }
                 return null;
               },
@@ -134,14 +136,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             TextFormField(
               controller: _descriptionController,
               maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Description',
+              decoration: InputDecoration(
+                labelText: strings.t('description'),
                 alignLabelWithHint: true,
                 border: OutlineInputBorder(),
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Please describe the problem.';
+                  return strings.t('describeProblem');
                 }
                 return null;
               },
@@ -149,7 +151,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: _submitReport,
-              child: const Text('Submit Report'),
+              child: Text(strings.t('submitReport')),
             ),
           ],
         ),

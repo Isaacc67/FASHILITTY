@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/maintenance_report.dart';
 
 class ReportStatusScreen extends StatelessWidget {
@@ -9,6 +10,7 @@ class ReportStatusScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     final statusLevel = switch (report.status) {
       'Under Review' => 1,
       'In Progress' => 2,
@@ -22,9 +24,9 @@ class ReportStatusScreen extends StatelessWidget {
         leadingWidth: 72,
         leading: TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Back'),
+          child: Text(strings.back),
         ),
-        title: Text('Report ${report.id}'),
+        title: Text(strings.t('reportTitle', {'id': report.id})),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -40,12 +42,34 @@ class ReportStatusScreen extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
-                  Text('Submitted: ${report.submittedDateLabel}'),
-                  Text('Location: ${report.location}'),
-                  Text('Category: ${report.category}'),
-                  Text('Status: ${report.status}'),
-                  Text('Priority: ${report.priority}'),
-                  Text('Assigned to: ${report.assignedTechnician}'),
+                  Text(
+                    strings.t('submittedLabel', {
+                      'value': report.submittedDateLabelFor(
+                        strings.locale.languageCode,
+                      ),
+                    }),
+                  ),
+                  Text(strings.t('locationLabel', {'value': report.location})),
+                  Text(
+                    strings.t('categoryLabel', {
+                      'value': strings.dataLabel(report.category),
+                    }),
+                  ),
+                  Text(
+                    strings.t('statusLabel', {
+                      'value': strings.dataLabel(report.status),
+                    }),
+                  ),
+                  Text(
+                    strings.t('priorityLabel', {
+                      'value': strings.dataLabel(report.priority),
+                    }),
+                  ),
+                  Text(
+                    strings.t('assignedTo', {
+                      'name': strings.dataLabel(report.assignedTechnician),
+                    }),
+                  ),
                   const SizedBox(height: 12),
                   Text(report.description),
                 ],
@@ -53,35 +77,38 @@ class ReportStatusScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text('Progress', style: Theme.of(context).textTheme.titleLarge),
-          const _ProgressRow(
+          Text(
+            strings.t('progress'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          _ProgressRow(
             number: 1,
-            title: 'Report submitted',
-            detail: 'Report received.',
+            title: strings.t('reportSubmitted'),
+            detail: strings.t('reportReceived'),
           ),
           if (statusLevel >= 1)
-            const _ProgressRow(
+            _ProgressRow(
               number: 2,
-              title: 'Under review',
-              detail: 'Details reviewed.',
+              title: strings.t('underReviewTimeline'),
+              detail: strings.t('detailsReviewed'),
             ),
           if (report.assignedTechnician != 'Unassigned')
             _ProgressRow(
               number: 3,
-              title: 'Technician assigned',
+              title: strings.t('technicianAssigned'),
               detail: report.assignedTechnician,
             ),
           if (statusLevel >= 2)
-            const _ProgressRow(
+            _ProgressRow(
               number: 4,
-              title: 'Maintenance work started',
-              detail: 'Work has started.',
+              title: strings.t('maintenanceStarted'),
+              detail: strings.t('workStarted'),
             ),
           if (statusLevel >= 3)
-            const _ProgressRow(
+            _ProgressRow(
               number: 5,
-              title: 'Problem resolved',
-              detail: 'Report completed.',
+              title: strings.t('problemResolved'),
+              detail: strings.t('reportCompleted'),
             ),
         ],
       ),
