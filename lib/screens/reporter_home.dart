@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/maintenance_report.dart';
+import '../services/reports/report_repository.dart';
+import '../widgets/profile/profile_avatar.dart';
+import '../widgets/reports/report_evidence_image.dart';
 import 'create_report.dart';
 import 'profile_screen.dart';
 import 'report_status.dart';
@@ -10,142 +13,499 @@ import 'report_status.dart';
 class ReporterHomeScreen extends StatefulWidget {
   const ReporterHomeScreen({
     required this.reports,
+    required this.reportRepository,
+    required this.user,
+    required this.onLogout,
     super.key,
-    this.user,
-    this.onLogout,
   });
 
   final List<MaintenanceReport> reports;
-  final AppUser? user;
-  final VoidCallback? onLogout;
+  final ReportRepository reportRepository;
+  final AppUser user;
+  final VoidCallback onLogout;
 
   @override
   State<ReporterHomeScreen> createState() => _ReporterHomeScreenState();
 }
 
 class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
+  String _filter = 'All';
+  int _selectedTab = 0;
+
   Future<void> _createReport() async {
     final report = await Navigator.push<MaintenanceReport>(
       context,
       MaterialPageRoute(
-        builder: (context) => CreateReportScreen(reportId: _nextReportId()),
+        builder: (context) => CreateReportScreen(
+          reporter: widget.user,
+          reportRepository: widget.reportRepository,
+        ),
       ),
     );
-
-    if (report != null) {
-      setState(() {
-        widget.reports.insert(0, report);
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context).t('reportAdded')),
-          ),
-        );
-      }
-    }
+    if (report == null || !mounted) return;
+    setState(() => widget.reports.insert(0, report));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context).t('reportAdded'))),
+    );
   }
 
-  String _nextReportId() {
-    var highestNumber = 1000;
-    for (final report in widget.reports) {
-      final number = int.tryParse(report.id.replaceFirst('TC-', ''));
-      if (number != null && number > highestNumber) {
-        highestNumber = number;
-      }
-    }
-    return 'TC-${highestNumber + 1}';
-  }
-
-  void _viewReport(MaintenanceReport report) {
-    Navigator.push(
+  Future<void> _openReport(MaintenanceReport report) async {
+    await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (context) => ReportStatusScreen(report: report),
+        builder: (context) => ReportStatusScreen(
+          report: report,
+          reporter: widget.user,
+          reportRepository: widget.reportRepository,
+        ),
       ),
     );
+    if (!mounted) return;
+    try {
+      final refreshed = await widget.reportRepository.fetchReports(widget.user);
+      if (!mounted) return;
+      setState(() {
+        widget.reports
+          ..clear()
+          ..addAll(refreshed);
+      });
+    } on ReportRepositoryException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    }
   }
 
   void _openProfile() {
-    final user = widget.user;
-    final onLogout = widget.onLogout;
-    if (user == null || onLogout == null) return;
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ProfileScreen(user: user, onLogout: onLogout),
-      ),
-    );
+    setState(() => _selectedTab = 2);
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final displayedReports = widget.reports.where((report) {
+      return switch (_filter) {
+        'In Progress' =>
+          report.status != 'Resolved' && report.status != 'Rejected',
+        'Resolved' => report.status == 'Resolved',
+        _ => true,
+      };
+    }).toList();
+
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text(strings.t('reporterDashboard')),
-        actions: [
-          if (widget.onLogout != null)
-            IconButton(
-              onPressed: _openProfile,
-              tooltip: strings.t('openProfile'),
-              icon: const Icon(Icons.account_circle_outlined),
-            ),
-        ],
+      bottomNavigationBar: _ReportsNavigation(
+        selectedIndex: _selectedTab,
+        onSelected: (index) => setState(() => _selectedTab = index),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _createReport,
-        label: Text(strings.t('newReport')),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: IndexedStack(
+        index: _selectedTab,
         children: [
-          if (widget.user != null) ...[
-            Text(
-              strings.t('welcome', {'name': widget.user!.fullName}),
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            Text(
-              '${widget.user!.institutionalId} · ${strings.t('roleReporter')}',
-            ),
-            const SizedBox(height: 24),
-          ],
-          Text(
-            strings.t('myReports'),
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 12),
-          for (final report in widget.reports)
-            Card(
-              child: InkWell(
-                onTap: () => _viewReport(report),
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        report.title,
-                        style: Theme.of(context).textTheme.titleMedium,
+          SafeArea(
+            bottom: false,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+              children: [
+                Row(
+                  children: [
+                    Tooltip(
+                      message: strings.t('openProfile'),
+                      child: InkWell(
+                        onTap: _openProfile,
+                        customBorder: const CircleBorder(),
+                        child: ProfileAvatar(
+                          fullName: widget.user.fullName,
+                          avatarPath: widget.user.avatarPath,
+                          radius: 28,
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${report.id} · '
-                        '${report.submittedDateLabelFor(strings.locale.languageCode)}',
+                    ),
+                    const Spacer(),
+                    ElevatedButton.icon(
+                      onPressed: _createReport,
+                      icon: const Icon(Icons.add_rounded, size: 26),
+                      label: Text(strings.t('newReport')),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(166, 52),
+                        textStyle: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                      Text(report.location),
-                      Text(
-                        '${strings.dataLabel(report.priority)} · '
-                        '${strings.dataLabel(report.status)}',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 32),
+                Text(
+                  strings.t('myReports'),
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final filter in const [
+                      'All',
+                      'In Progress',
+                      'Resolved',
+                    ])
+                      ChoiceChip(
+                        label: Text(strings.dataLabel(filter)),
+                        selected: _filter == filter,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _filter = filter),
+                        labelStyle: TextStyle(
+                          color: colors.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        selectedColor: colors.secondary,
+                        backgroundColor: colors.primaryContainer,
+                        side: BorderSide.none,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
                       ),
-                    ],
+                  ],
+                ),
+                const SizedBox(height: 18),
+                if (displayedReports.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Text(
+                      strings.t('noReportsFilter'),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
+                for (final report in displayedReports) ...[
+                  _ReportCard(
+                    report: report,
+                    reportRepository: widget.reportRepository,
+                    onTap: () => _openReport(report),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+              ],
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.notifications_none_rounded,
+                      size: 48,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      strings.t('alertsComingSoon'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               ),
             ),
-          const SizedBox(height: 80),
+          ),
+          ProfileScreen(
+            user: widget.user,
+            onLogout: widget.onLogout,
+            embedded: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportCard extends StatelessWidget {
+  const _ReportCard({
+    required this.report,
+    required this.reportRepository,
+    required this.onTap,
+  });
+
+  final MaintenanceReport report;
+  final ReportRepository reportRepository;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final resolved = report.status == 'Resolved';
+    final rejected = report.status == 'Rejected';
+    return Material(
+      key: Key('reporter-report-card-${report.id}'),
+      color: rejected
+          ? colors.errorContainer.withValues(alpha: 0.55)
+          : resolved
+          ? colors.secondaryContainer.withValues(alpha: 0.55)
+          : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(24),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                padding: const EdgeInsets.all(1.2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: colors.outline, width: 1.2),
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ReportEvidenceImage(
+                      key: Key('reporter-report-thumbnail-${report.id}'),
+                      evidencePath: report.evidencePath,
+                      reportRepository: reportRepository,
+                      width: 47.6,
+                      height: 47.6,
+                      borderRadius: 24,
+                      placeholderIcon: rejected
+                          ? Icons.block_rounded
+                          : resolved
+                          ? Icons.check_rounded
+                          : Icons.build_outlined,
+                    ),
+                    if (resolved || rejected)
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: rejected ? colors.error : colors.primary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: colors.surface, width: 2),
+                          ),
+                          child: Icon(
+                            rejected
+                                ? Icons.close_rounded
+                                : Icons.check_rounded,
+                            color: rejected ? colors.onError : colors.onPrimary,
+                            size: 14,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      report.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(report.id),
+                    Text(report.location),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _ReportPill(
+                          label: strings.dataLabel(report.status),
+                          status: report.status,
+                        ),
+                        _ReportPill(label: strings.dataLabel(report.priority)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colors.onSurfaceVariant,
+                size: 30,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportPill extends StatelessWidget {
+  const _ReportPill({required this.label, this.status});
+
+  final String label;
+  final String? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final background = switch (status) {
+      'Rejected' => colors.errorContainer,
+      'Resolved' => colors.secondary,
+      null => colors.surface,
+      _ => colors.primaryContainer,
+    };
+    final foreground = status == 'Rejected'
+        ? colors.onErrorContainer
+        : colors.onPrimaryContainer;
+    final icon = switch (status) {
+      'Rejected' => Icons.block_rounded,
+      'Resolved' => Icons.check_circle_rounded,
+      null => null,
+      _ => Icons.schedule_rounded,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 15, color: foreground),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: status == null ? colors.onSurface : foreground,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportsNavigation extends StatelessWidget {
+  const _ReportsNavigation({
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 76,
+        margin: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(38),
+          border: Border.all(color: colors.outline, width: 1.2),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                left: selectedIndex * constraints.maxWidth / 3,
+                top: 0,
+                bottom: 0,
+                width: constraints.maxWidth / 3,
+                child: Container(
+                  key: const Key('bottom-nav-highlight'),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(32),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _NavItem(
+                      key: const Key('bottom-nav-reports'),
+                      icon: Icons.home_outlined,
+                      label: strings.t('reports'),
+                      onTap: () => onSelected(0),
+                    ),
+                  ),
+                  Expanded(
+                    child: _NavItem(
+                      key: const Key('bottom-nav-alerts'),
+                      icon: Icons.notifications_none_rounded,
+                      label: strings.t('alerts'),
+                      onTap: () => onSelected(1),
+                    ),
+                  ),
+                  Expanded(
+                    child: _NavItem(
+                      key: const Key('bottom-nav-profile'),
+                      icon: Icons.person_outline_rounded,
+                      label: strings.t('profile'),
+                      onTap: () => onSelected(2),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: colors.primary, size: 24),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: colors.onSurface, fontSize: 12)),
         ],
       ),
     );

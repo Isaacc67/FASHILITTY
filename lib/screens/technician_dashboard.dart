@@ -81,6 +81,38 @@ class TechnicianDashboardScreen extends StatelessWidget {
                       '${strings.dataLabel(report.priority)} · '
                       '${strings.dataLabel(report.status)}',
                     ),
+                    if (report.dueAt != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        '${strings.t('dueDate')}: '
+                        '${report.dueAt!.day}/${report.dueAt!.month}/${report.dueAt!.year}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                    if (report.internalNotes.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.lock_outline_rounded, size: 18),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.t('internalNotes'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(report.internalNotes),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

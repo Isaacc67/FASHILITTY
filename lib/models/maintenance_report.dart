@@ -9,17 +9,29 @@ class MaintenanceReport {
     this.status = 'Submitted',
     this.priority = 'Unassessed',
     this.assignedTechnician = 'Unassigned',
+    this.databaseId,
+    this.assignedTechnicianId,
+    this.evidencePath,
+    this.dueAt,
+    this.internalNotes = '',
+    this.isEscalated = false,
   }) : submittedAt = submittedAt ?? DateTime.now();
 
   final String id;
   final String title;
-  final String location;
-  final String category;
+  String location;
+  String category;
   final String description;
   final DateTime submittedAt;
   String status;
   String priority;
   String assignedTechnician;
+  final String? databaseId;
+  String? assignedTechnicianId;
+  String? evidencePath;
+  DateTime? dueAt;
+  String internalNotes;
+  bool isEscalated;
 
   MaintenanceReport copy() {
     return MaintenanceReport(
@@ -32,6 +44,12 @@ class MaintenanceReport {
       status: status,
       priority: priority,
       assignedTechnician: assignedTechnician,
+      databaseId: databaseId,
+      assignedTechnicianId: assignedTechnicianId,
+      evidencePath: evidencePath,
+      dueAt: dueAt,
+      internalNotes: internalNotes,
+      isEscalated: isEscalated,
     );
   }
 

@@ -59,6 +59,20 @@ It adds the optional avatar path, permits users to update only their own name
 and avatar path, and creates the private `profile-images` Storage bucket with
 per-user policies.
 
+## Enable reports and evidence photos
+
+Run `202612020006_create_reports.sql` in the SQL Editor. It creates the
+reports, progress events, row-level access policies, and the private
+`report-images` Storage bucket used by the create-report form.
+
+Run `202612020007_add_admin_report_controls.sql` after that migration. It adds
+the secure administrator update function and report comments used by the admin
+report detail screen.
+
+Run `202612020008_expand_admin_workflow.sql` last. It adds due dates, internal
+notes, escalation, request-information and rejection statuses, plus richer
+activity-history records for administrator actions.
+
 ## Run Flutter with Supabase
 
 ```shell

@@ -11,11 +11,13 @@ class TechnicianManagementScreen extends StatefulWidget {
     required this.reports,
     required this.technicianRepository,
     super.key,
+    this.embedded = false,
   });
 
   final List<Technician> technicians;
   final List<MaintenanceReport> reports;
   final TechnicianRepository technicianRepository;
+  final bool embedded;
 
   @override
   State<TechnicianManagementScreen> createState() =>
@@ -107,19 +109,22 @@ class _TechnicianManagementScreenState
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leadingWidth: 72,
-        leading: TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(strings.back),
+    final content = SafeArea(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          widget.embedded ? 28 : 16,
+          16,
+          widget.embedded ? 110 : 32,
         ),
-        title: Text(strings.t('technicians')),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
         children: [
+          if (widget.embedded) ...[
+            Text(
+              strings.t('technicians'),
+              style: Theme.of(context).textTheme.displaySmall,
+            ),
+            const SizedBox(height: 20),
+          ],
           if (widget.technicians.isEmpty)
             Card(
               child: Padding(
@@ -175,6 +180,19 @@ class _TechnicianManagementScreenState
             ),
         ],
       ),
+    );
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 72,
+        leading: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.back),
+        ),
+        title: Text(strings.t('technicians')),
+      ),
+      body: content,
     );
   }
 }

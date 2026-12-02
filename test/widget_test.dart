@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tarcare/data/sample_data.dart';
 import 'package:tarcare/main.dart';
 import 'package:tarcare/models/app_user.dart';
+import 'package:tarcare/models/maintenance_report.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
+import 'package:tarcare/services/reports/in_memory_report_repository.dart';
+import 'package:tarcare/services/reports/report_repository.dart';
 import 'package:tarcare/services/users/technician_repository.dart';
 import 'package:tarcare/settings/app_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,15 +72,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('报告者主页'), findsOneWidget);
-    expect(find.text('欢迎，Test Student'), findsOneWidget);
     expect(find.text('我的报告'), findsOneWidget);
 
     await tester.tap(find.text('Air conditioner rosak'));
     await tester.pumpAndSettle();
+    expect(find.text('进行中'), findsOneWidget);
+    expect(find.text('类别'), findsOneWidget);
+    expect(find.text('电气'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('进度'),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('进度'), findsOneWidget);
-    expect(find.text('状态：进行中'), findsOneWidget);
-    expect(find.text('类别：电气'), findsOneWidget);
   });
 
   testWidgets('validates empty login credentials', (tester) async {
@@ -142,8 +151,8 @@ void main() {
   testWidgets('reporter can log in and log out', (tester) async {
     await _login(tester, id: '2414248', password: 'test-password');
 
-    expect(find.text('Reporter Dashboard'), findsOneWidget);
-    expect(find.text('Welcome, Test Student'), findsOneWidget);
+    expect(find.text('My Reports'), findsOneWidget);
+    expect(find.text('New Report'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Open profile'));
     await tester.pumpAndSettle();
@@ -152,12 +161,230 @@ void main() {
     expect(find.text('Student account'), findsOneWidget);
     expect(find.text('About FASHILITTY'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Log out'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
     await tester.pumpAndSettle();
 
     expect(find.text('FASHILITTY'), findsOneWidget);
+  });
+
+  testWidgets('reporter can create a maintenance report', (tester) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.text('New Report'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Report'), findsOneWidget);
+    expect(find.text('Tell us what needs attention.'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Projector not working');
+    await tester.enterText(fields.at(1), 'The projector does not turn on.');
+
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    await tester.tap(dropdowns.at(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block H · Room H206').last);
+    await tester.pumpAndSettle();
+    await tester.tap(dropdowns.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Electrical').last);
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Submit Report'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Projector not working'), findsOneWidget);
+    expect(find.text('Report added.'), findsOneWidget);
+  });
+
+  testWidgets('reporter can view and add report comments', (tester) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('reporter-comment-field')),
+    );
+
+    expect(find.text('No comment has been posted.'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('reporter-comment-field')),
+      'The issue is still happening today.',
+    );
+    await tester.tap(find.byKey(const Key('reporter-send-comment')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('The issue is still happening today.'), findsOneWidget);
+  });
+
+  testWidgets('rejected report uses a closed red progress state', (
+    tester,
+  ) async {
+    final report = MaintenanceReport(
+      id: 'TC-2001',
+      databaseId: 'test-rejected',
+      title: 'Duplicate lighting report',
+      location: 'Block H',
+      category: 'Electrical',
+      description: 'This issue was already reported.',
+    );
+    final repository = InMemoryReportRepository([report]);
+    await repository.updateReport(
+      report: report,
+      status: 'Rejected',
+      priority: 'Low',
+      category: report.category,
+      location: report.location,
+      internalNotes: '',
+      isEscalated: false,
+      changeNote: 'Duplicate report.',
+    );
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: '2414248', password: 'test-password');
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.block_rounded), findsWidgets);
+    await tester.tap(find.text(report.title));
+    await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('Report rejected'));
+    expect(find.text('Report rejected'), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsWidgets);
+  });
+
+  testWidgets('reopened report appears in the reporter progress timeline', (
+    tester,
+  ) async {
+    final report = MaintenanceReport(
+      id: 'TC-2002',
+      databaseId: 'test-reopened',
+      title: 'Reopened door repair',
+      location: 'Block D',
+      category: 'General',
+      description: 'The repaired door is stuck again.',
+      assignedTechnician: 'Test Technician · General',
+      assignedTechnicianId: 'test-technician',
+    );
+    final repository = InMemoryReportRepository([report]);
+    await repository.updateReport(
+      report: report,
+      status: 'Resolved',
+      priority: 'Medium',
+      category: report.category,
+      location: report.location,
+      internalNotes: '',
+      isEscalated: false,
+      assignedTechnicianId: report.assignedTechnicianId,
+    );
+    await repository.updateReport(
+      report: report,
+      status: 'Under Review',
+      priority: 'Medium',
+      category: report.category,
+      location: report.location,
+      internalNotes: '',
+      isEscalated: false,
+      assignedTechnicianId: report.assignedTechnicianId,
+    );
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: '2414248', password: 'test-password');
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(report.title));
+    await tester.pumpAndSettle();
+
+    await _dragUntilFound(tester, find.text('Report reopened'));
+    expect(find.text('Report reopened'), findsOneWidget);
+    expect(find.byIcon(Icons.refresh_rounded), findsWidgets);
+  });
+
+  testWidgets('report evidence appears for reporters and administrators', (
+    tester,
+  ) async {
+    final repository = InMemoryReportRepository(sampleReports);
+    final report = await repository.createReport(
+      reporter: const AppUser(
+        id: 'test-student',
+        fullName: 'Test Student',
+        institutionalId: '2414248',
+        email: 'student@example.com',
+        accountType: AccountType.student,
+        role: UserRole.reporter,
+      ),
+      title: 'Leaking ceiling with photo',
+      location: 'Library',
+      category: 'Plumbing',
+      description: 'Water is dripping near the entrance.',
+      evidenceBytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      ),
+      evidenceExtension: 'png',
+    );
+
+    final reporterAuth = _TestAuthRepository();
+    await reporterAuth.signIn(
+      institutionalId: '2414248',
+      password: 'test-password',
+    );
+    await tester.pumpWidget(
+      _testApp(authRepository: reporterAuth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(Key('reporter-report-thumbnail-${report.id}')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(report.title));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reporter-report-evidence')), findsOneWidget);
+
+    final adminAuth = _TestAuthRepository();
+    await adminAuth.signIn(
+      institutionalId: 'ADM001',
+      password: 'test-password',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await tester.pumpWidget(
+      _testApp(authRepository: adminAuth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(Key('admin-report-thumbnail-${report.id}')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(report.title));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('admin-report-evidence')), findsOneWidget);
+  });
+
+  testWidgets('profile keeps the bottom navigation and slides its highlight', (
+    tester,
+  ) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    final highlight = find.byKey(const Key('bottom-nav-highlight'));
+    final startingLeft = tester.getTopLeft(highlight).dx;
+
+    await tester.tap(find.byKey(const Key('bottom-nav-profile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 130));
+    final movingLeft = tester.getTopLeft(highlight).dx;
+    await tester.pumpAndSettle();
+    final profileLeft = tester.getTopLeft(highlight).dx;
+
+    expect(movingLeft, greaterThan(startingLeft));
+    expect(profileLeft, greaterThan(movingLeft));
+    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.byKey(const Key('bottom-nav-reports')), findsOneWidget);
+    expect(find.byKey(const Key('bottom-nav-profile')), findsOneWidget);
   });
 
   testWidgets('user can edit profile and open photo source choices', (
@@ -296,8 +523,201 @@ void main() {
   testWidgets('administrator is routed to the admin dashboard', (tester) async {
     await _login(tester, id: 'ADM001', password: 'test-password');
 
-    expect(find.text('Administrator Dashboard'), findsOneWidget);
-    expect(find.text('Welcome, Test Administrator'), findsOneWidget);
+    expect(find.text('Dashboard'), findsWidgets);
+    expect(find.text('Maintenance Reports'), findsOneWidget);
+    expect(find.text('Technicians'), findsOneWidget);
+  });
+
+  testWidgets('administrator can manage a report and post a comment', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Report TC-1001'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('No comment has been posted.'), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextField),
+      'Please inspect this room today.',
+    );
+    await tester.tap(find.byKey(const Key('send-comment-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Please inspect this room today.'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-report-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Workflow status'), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('report-status-Resolved')),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.byKey(const Key('report-status-Resolved')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('report-status-Resolved')));
+    await tester.pumpAndSettle();
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('technician-test-technician')),
+    );
+    await tester.tap(find.byKey(const Key('technician-test-technician')));
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('save-report-management')),
+    );
+    await tester.tap(find.byKey(const Key('save-report-management')));
+    await tester.pumpAndSettle();
+    expect(find.text('Changes saved.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final updatedCard = find.byKey(const Key('admin-report-card-TC-1001'));
+    expect(
+      find.descendant(of: updatedCard, matching: find.text('Resolved')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('administrator can combine report filters', (tester) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.byKey(const Key('admin-report-filter')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Combine filters to narrow the report list.'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, 'Medium'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Medium'));
+    await tester.scrollUntilVisible(
+      find.text('Furniture'),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Furniture'));
+    await tester.tap(find.byKey(const Key('apply-admin-filters')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Broken classroom chair'), findsOneWidget);
+    expect(find.text('Air conditioner rosak'), findsNothing);
+  });
+
+  testWidgets('administrator can escalate a report', (tester) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('escalate-report-action')),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.byKey(const Key('escalate-report-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('escalate-report-action')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Escalate this report?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-escalate-report')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Remove escalation'), findsOneWidget);
+    expect(find.text('Changes saved.'), findsOneWidget);
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('admin-report-back')),
+      dragOffset: const Offset(0, 300),
+    );
+    await tester.tap(find.byKey(const Key('admin-report-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('escalated-reports-banner')), findsOneWidget);
+  });
+
+  testWidgets('closed reports require confirmation before reopening', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await _dragUntilFound(tester, find.text('Broken classroom chair'));
+    await tester.tap(find.text('Broken classroom chair'));
+    await tester.pumpAndSettle();
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('reopen-report-action')),
+    );
+
+    expect(find.byKey(const Key('escalate-report-action')), findsNothing);
+    expect(find.byKey(const Key('reject-report-action')), findsNothing);
+    expect(find.byKey(const Key('reopen-report-action')), findsOneWidget);
+    final editButton = tester.widget<IconButton>(
+      find.byKey(const Key('edit-report-button')),
+    );
+    expect(editButton.onPressed, isNull);
+
+    await tester.ensureVisible(find.byKey(const Key('reopen-report-action')));
+    await tester.tap(find.byKey(const Key('reopen-report-action')));
+    await tester.pumpAndSettle();
+    expect(find.text('Reopen this report?'), findsOneWidget);
+    expect(find.byKey(const Key('confirm-reopen-report')), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reopen-report-action')), findsOneWidget);
+  });
+
+  testWidgets('active work requires an assigned technician', (tester) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-report-button')));
+    await tester.pumpAndSettle();
+
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('save-report-management')),
+    );
+    await tester.tap(find.byKey(const Key('save-report-management')));
+    await tester.pump();
+
+    expect(
+      find.text('Assign a technician before setting this status.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('save-report-management')), findsOneWidget);
+  });
+
+  testWidgets('rejecting a report closes the reason dialog safely', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('reject-report-action')),
+    );
+    await tester.tap(find.byKey(const Key('reject-report-action')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, 'Duplicate report');
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('reopen-report-action')), findsOneWidget);
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('activity-history-expansion')),
+    );
+    expect(find.byKey(const Key('activity-history-expansion')), findsOneWidget);
   });
 
   testWidgets('technician is routed to assigned jobs', (tester) async {
@@ -327,8 +747,8 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Reporter Dashboard'), findsOneWidget);
-    expect(find.text('Welcome, New Student'), findsOneWidget);
+    expect(find.text('My Reports'), findsOneWidget);
+    expect(find.text('New Report'), findsOneWidget);
   });
 
   testWidgets('registration shows a live password strength indicator', (
@@ -397,10 +817,12 @@ void main() {
 FashilittyApp _testApp({
   _TestAuthRepository? authRepository,
   AppSettingsController? settingsController,
+  ReportRepository? reportRepository,
 }) {
   return FashilittyApp(
     authRepository: authRepository ?? _TestAuthRepository(),
     technicianRepository: _TestTechnicianRepository(),
+    reportRepository: reportRepository,
     settingsController: settingsController,
   );
 }
@@ -412,6 +834,24 @@ Future<void> _openLogin(
   await tester.pumpWidget(_testApp(authRepository: authRepository));
   await tester.tap(find.text('Log in'));
   await tester.pumpAndSettle();
+}
+
+Future<void> _dragUntilFound(
+  WidgetTester tester,
+  Finder target, {
+  int maxDrags = 12,
+  Offset dragOffset = const Offset(0, -300),
+}) async {
+  for (var index = 0; index < maxDrags; index++) {
+    if (target.evaluate().isNotEmpty) {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      return;
+    }
+    await tester.drag(find.byType(ListView).last, dragOffset);
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsWidgets);
 }
 
 Future<void> _login(

@@ -2,10 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
+import 'data/sample_data.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/auth/auth_gate.dart';
 import 'services/auth/auth_repository.dart';
 import 'services/auth/supabase_auth_repository.dart';
+import 'services/reports/in_memory_report_repository.dart';
+import 'services/reports/report_repository.dart';
+import 'services/reports/supabase_report_repository.dart';
 import 'services/users/supabase_technician_repository.dart';
 import 'services/users/technician_repository.dart';
 import 'settings/app_settings_controller.dart';
@@ -36,6 +40,7 @@ Future<void> main() async {
   runApp(
     FashilittyApp(
       authRepository: authRepository,
+      reportRepository: SupabaseReportRepository(client),
       technicianRepository: SupabaseTechnicianRepository(client),
       settingsController: settingsController,
     ),
@@ -46,12 +51,16 @@ class FashilittyApp extends StatelessWidget {
   FashilittyApp({
     required this.authRepository,
     required this.technicianRepository,
+    ReportRepository? reportRepository,
     AppSettingsController? settingsController,
     super.key,
-  }) : settingsController = settingsController ?? AppSettingsController();
+  }) : reportRepository =
+           reportRepository ?? InMemoryReportRepository(sampleReports),
+       settingsController = settingsController ?? AppSettingsController();
 
   final AuthRepository authRepository;
   final TechnicianRepository technicianRepository;
+  final ReportRepository reportRepository;
   final AppSettingsController settingsController;
 
   @override
@@ -74,7 +83,10 @@ class FashilittyApp extends StatelessWidget {
               AppLocalizations.delegate,
               ...GlobalMaterialLocalizations.delegates,
             ],
-            home: AuthGate(technicianRepository: technicianRepository),
+            home: AuthGate(
+              reportRepository: reportRepository,
+              technicianRepository: technicianRepository,
+            ),
           ),
         ),
       ),

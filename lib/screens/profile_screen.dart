@@ -11,10 +11,16 @@ import 'edit_profile_screen.dart';
 import 'language_appearance_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({required this.user, required this.onLogout, super.key});
+  const ProfileScreen({
+    required this.user,
+    required this.onLogout,
+    super.key,
+    this.embedded = false,
+  });
 
   final AppUser user;
   final VoidCallback onLogout;
+  final bool embedded;
 
   String _accountLabel(AppLocalizations strings) => switch (user.role) {
     UserRole.reporter =>
@@ -81,7 +87,7 @@ class ProfileScreen extends StatelessWidget {
     );
 
     if (shouldLogout != true || !context.mounted) return;
-    Navigator.pop(context);
+    if (!embedded) Navigator.pop(context);
     onLogout();
   }
 
@@ -118,11 +124,11 @@ class ProfileScreen extends StatelessWidget {
     final user = AuthScope.watch(context).currentUser ?? this.user;
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          children: [
+    final content = SafeArea(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(16, 12, 16, embedded ? 110 : 32),
+        children: [
+          if (!embedded)
             Align(
               alignment: Alignment.centerLeft,
               child: IconButton(
@@ -137,77 +143,77 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            Center(
-              child: ProfileAvatar(
-                fullName: user.fullName,
-                avatarPath: user.avatarPath,
-                radius: 35,
+          SizedBox(height: embedded ? 20 : 12),
+          Center(
+            child: ProfileAvatar(
+              fullName: user.fullName,
+              avatarPath: user.avatarPath,
+              radius: 35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            user.fullName,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.onSurface,
+              fontSize: 27,
+              height: 1.12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            _accountLabel(strings),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.primary,
+              fontSize: 16,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          const SizedBox(height: 42),
+          ProfileMenuTile(
+            icon: Icons.edit_note_rounded,
+            label: strings.editProfile,
+            onTap: () => _openEditProfile(context, user),
+          ),
+          ProfileMenuTile(
+            icon: Icons.notifications_none_rounded,
+            label: strings.inbox,
+            onTap: () => _showComingSoon(context, strings.inbox),
+          ),
+          ProfileMenuTile(
+            icon: Icons.light_mode_outlined,
+            label: strings.languageAndAppearance,
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const LanguageAppearanceScreen(),
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
-              user.fullName,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.onSurface,
-                fontSize: 27,
-                height: 1.12,
-                fontWeight: FontWeight.w700,
-              ),
+          ),
+          ProfileMenuTile(
+            icon: Icons.lock_outline_rounded,
+            label: strings.changePassword,
+            onTap: () => _openChangePassword(context),
+          ),
+          ProfileMenuTile(
+            icon: Icons.info_outline_rounded,
+            label: strings.about,
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (context) => const AboutScreen()),
             ),
-            const SizedBox(height: 3),
-            Text(
-              _accountLabel(strings),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.primary,
-                fontSize: 16,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-            const SizedBox(height: 42),
-            ProfileMenuTile(
-              icon: Icons.edit_note_rounded,
-              label: strings.editProfile,
-              onTap: () => _openEditProfile(context, user),
-            ),
-            ProfileMenuTile(
-              icon: Icons.notifications_none_rounded,
-              label: strings.inbox,
-              onTap: () => _showComingSoon(context, strings.inbox),
-            ),
-            ProfileMenuTile(
-              icon: Icons.light_mode_outlined,
-              label: strings.languageAndAppearance,
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const LanguageAppearanceScreen(),
-                ),
-              ),
-            ),
-            ProfileMenuTile(
-              icon: Icons.lock_outline_rounded,
-              label: strings.changePassword,
-              onTap: () => _openChangePassword(context),
-            ),
-            ProfileMenuTile(
-              icon: Icons.info_outline_rounded,
-              label: strings.about,
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(builder: (context) => const AboutScreen()),
-              ),
-            ),
-            ProfileMenuTile(
-              icon: Icons.logout_rounded,
-              label: strings.logout,
-              onTap: () => _confirmLogout(context),
-            ),
-          ],
-        ),
+          ),
+          ProfileMenuTile(
+            icon: Icons.logout_rounded,
+            label: strings.logout,
+            onTap: () => _confirmLogout(context),
+          ),
+        ],
       ),
     );
+    return embedded ? content : Scaffold(body: content);
   }
 }

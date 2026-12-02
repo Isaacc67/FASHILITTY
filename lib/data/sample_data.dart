@@ -3,6 +3,7 @@ import '../models/maintenance_report.dart';
 final List<MaintenanceReport> sampleReports = [
   MaintenanceReport(
     id: 'TC-1001',
+    databaseId: 'sample-1001',
     title: 'Air conditioner rosak',
     location: 'H206',
     category: 'Electrical',
@@ -14,6 +15,7 @@ final List<MaintenanceReport> sampleReports = [
   ),
   MaintenanceReport(
     id: 'TC-1002',
+    databaseId: 'sample-1002',
     title: 'Broken classroom chair',
     location: 'D303E',
     category: 'Furniture',
