@@ -6,6 +6,7 @@ import '../models/maintenance_report.dart';
 import '../models/technician.dart';
 import '../services/reports/report_repository.dart';
 import '../services/users/technician_repository.dart';
+import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/reports/report_evidence_image.dart';
 import 'admin_report_detail.dart';
@@ -310,6 +311,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBody: true,
       bottomNavigationBar: _AdminNavigation(
         selectedIndex: _selectedTab,
         onSelected: (index) => setState(() => _selectedTab = index),
@@ -355,168 +357,180 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final reports = _displayedReports;
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
+      child: Stack(
         children: [
-          Row(
+          ListView(
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              FloatingDashboardTopBar.height + 12,
+              20,
+              120,
+            ),
             children: [
-              Tooltip(
-                message: strings.t('openProfile'),
-                child: InkWell(
-                  onTap: () => setState(() => _selectedTab = 2),
-                  customBorder: const CircleBorder(),
-                  child: ProfileAvatar(
-                    fullName: widget.user.fullName,
-                    avatarPath: widget.user.avatarPath,
-                    radius: 28,
+              Text(
+                strings.t('dashboard'),
+                style: Theme.of(context).textTheme.displaySmall,
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  _StatCard(value: openCount, label: strings.t('open')),
+                  const SizedBox(width: 8),
+                  _StatCard(
+                    value: resolvedCount,
+                    label: strings.dataLabel('Resolved'),
+                  ),
+                  const SizedBox(width: 8),
+                  _StatCard(
+                    value: widget.reports.length,
+                    label: strings.t('total'),
+                  ),
+                ],
+              ),
+              if (_techniciansLoading) ...[
+                const SizedBox(height: 10),
+                const LinearProgressIndicator(),
+              ],
+              if (_techniciansError != null) ...[
+                const SizedBox(height: 10),
+                Text(_techniciansError!, style: TextStyle(color: colors.error)),
+              ],
+              if (escalatedCount > 0) ...[
+                const SizedBox(height: 18),
+                Material(
+                  key: const Key('escalated-reports-banner'),
+                  color: colors.errorContainer,
+                  borderRadius: BorderRadius.circular(20),
+                  child: InkWell(
+                    onTap: () => setState(() => _escalatedOnly = true),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.priority_high_rounded,
+                            color: colors.onErrorContainer,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.t('escalatedReportsCount', {
+                                    'count': escalatedCount,
+                                  }),
+                                  style: TextStyle(
+                                    color: colors.onErrorContainer,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  strings.t('escalatedReportsHelp'),
+                                  style: TextStyle(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.onErrorContainer,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 26),
+              Text(
+                strings.t('maintenanceReports'),
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _search = value),
+                decoration: InputDecoration(
+                  hintText: strings.t('search'),
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    key: const Key('admin-report-filter'),
+                    onPressed: _showFilters,
+                    icon: _activeFilterCount == 0
+                        ? const Icon(Icons.tune_rounded)
+                        : Badge.count(
+                            count: _activeFilterCount,
+                            child: const Icon(Icons.tune_rounded),
+                          ),
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(99),
+                    borderSide: BorderSide.none,
                   ),
                 ),
               ),
-              const Spacer(),
-              ElevatedButton.icon(
-                onPressed: () => setState(() => _selectedTab = 1),
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(strings.t('technicians')),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(170, 52),
-                  textStyle: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+              const SizedBox(height: 16),
+              if (reports.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    strings.t('noReportsFilter'),
+                    textAlign: TextAlign.center,
                   ),
                 ),
-              ),
+              for (final report in reports) ...[
+                _AdminReportCard(
+                  report: report,
+                  reportRepository: widget.reportRepository,
+                  onTap: () => _openReport(report),
+                ),
+                const SizedBox(height: 14),
+              ],
             ],
           ),
-          const SizedBox(height: 28),
-          Text(
-            strings.t('dashboard'),
-            style: Theme.of(context).textTheme.displaySmall,
-          ),
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              _StatCard(value: openCount, label: strings.t('open')),
-              const SizedBox(width: 8),
-              _StatCard(
-                value: resolvedCount,
-                label: strings.dataLabel('Resolved'),
-              ),
-              const SizedBox(width: 8),
-              _StatCard(
-                value: widget.reports.length,
-                label: strings.t('total'),
-              ),
-            ],
-          ),
-          if (_techniciansLoading) ...[
-            const SizedBox(height: 10),
-            const LinearProgressIndicator(),
-          ],
-          if (_techniciansError != null) ...[
-            const SizedBox(height: 10),
-            Text(_techniciansError!, style: TextStyle(color: colors.error)),
-          ],
-          if (escalatedCount > 0) ...[
-            const SizedBox(height: 18),
-            Material(
-              key: const Key('escalated-reports-banner'),
-              color: colors.errorContainer,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                onTap: () => setState(() => _escalatedOnly = true),
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.priority_high_rounded,
-                        color: colors.onErrorContainer,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              strings.t('escalatedReportsCount', {
-                                'count': escalatedCount,
-                              }),
-                              style: TextStyle(
-                                color: colors.onErrorContainer,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              strings.t('escalatedReportsHelp'),
-                              style: TextStyle(color: colors.onErrorContainer),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: colors.onErrorContainer,
-                      ),
-                    ],
+          FloatingDashboardTopBar(
+            child: Row(
+              children: [
+                Tooltip(
+                  message: strings.t('openProfile'),
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedTab = 2),
+                    customBorder: const CircleBorder(),
+                    child: ProfileAvatar(
+                      fullName: widget.user.fullName,
+                      avatarPath: widget.user.avatarPath,
+                      radius: 28,
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 26),
-          Text(
-            strings.t('maintenanceReports'),
-            style: TextStyle(
-              color: colors.onSurface,
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _searchController,
-            onChanged: (value) => setState(() => _search = value),
-            decoration: InputDecoration(
-              hintText: strings.t('search'),
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                key: const Key('admin-report-filter'),
-                onPressed: _showFilters,
-                icon: _activeFilterCount == 0
-                    ? const Icon(Icons.tune_rounded)
-                    : Badge.count(
-                        count: _activeFilterCount,
-                        child: const Icon(Icons.tune_rounded),
-                      ),
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(99),
-                borderSide: BorderSide.none,
-              ),
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: () => setState(() => _selectedTab = 1),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(strings.t('technicians')),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(170, 52),
+                    textStyle: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          if (reports.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Text(
-                strings.t('noReportsFilter'),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          for (final report in reports) ...[
-            _AdminReportCard(
-              report: report,
-              reportRepository: widget.reportRepository,
-              onTap: () => _openReport(report),
-            ),
-            const SizedBox(height: 14),
-          ],
         ],
       ),
     );
@@ -809,61 +823,50 @@ class _AdminNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: Container(
-        height: 76,
-        margin: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(38),
-          border: Border.all(color: colors.outline, width: 1.2),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Stack(
-            children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                left: selectedIndex * constraints.maxWidth / 3,
-                top: 0,
-                bottom: 0,
-                width: constraints.maxWidth / 3,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(32),
-                  ),
+    return FloatingBottomBarFrame(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              left: selectedIndex * constraints.maxWidth / 3,
+              top: 0,
+              bottom: 0,
+              width: constraints.maxWidth / 3,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(32),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _AdminNavItem(
-                      icon: Icons.home_outlined,
-                      label: strings.t('dashboard'),
-                      onTap: () => onSelected(0),
-                    ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: _AdminNavItem(
+                    icon: Icons.home_outlined,
+                    label: strings.t('dashboard'),
+                    onTap: () => onSelected(0),
                   ),
-                  Expanded(
-                    child: _AdminNavItem(
-                      icon: Icons.groups_outlined,
-                      label: strings.t('team'),
-                      onTap: () => onSelected(1),
-                    ),
+                ),
+                Expanded(
+                  child: _AdminNavItem(
+                    icon: Icons.groups_outlined,
+                    label: strings.t('team'),
+                    onTap: () => onSelected(1),
                   ),
-                  Expanded(
-                    child: _AdminNavItem(
-                      icon: Icons.person_outline_rounded,
-                      label: strings.t('profile'),
-                      onTap: () => onSelected(2),
-                    ),
+                ),
+                Expanded(
+                  child: _AdminNavItem(
+                    icon: Icons.person_outline_rounded,
+                    label: strings.t('profile'),
+                    onTap: () => onSelected(2),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

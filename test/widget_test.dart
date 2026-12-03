@@ -171,6 +171,23 @@ void main() {
     expect(find.text('FASHILITTY'), findsOneWidget);
   });
 
+  testWidgets('reporter dashboard bars float above scrolling content', (
+    tester,
+  ) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    final topBar = find.byKey(const Key('floating-dashboard-top-bar'));
+    final bottomBar = find.byKey(const Key('floating-dashboard-bottom-bar'));
+    final topBefore = tester.getTopLeft(topBar);
+    final bottomBefore = tester.getTopLeft(bottomBar);
+
+    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(topBar), topBefore);
+    expect(tester.getTopLeft(bottomBar), bottomBefore);
+  });
+
   testWidgets('reporter can create a maintenance report', (tester) async {
     await _login(tester, id: '2414248', password: 'test-password');
     await tester.tap(find.text('New Report'));
@@ -526,6 +543,11 @@ void main() {
     expect(find.text('Dashboard'), findsWidgets);
     expect(find.text('Maintenance Reports'), findsOneWidget);
     expect(find.text('Technicians'), findsOneWidget);
+    expect(find.byKey(const Key('floating-dashboard-top-bar')), findsOneWidget);
+    expect(
+      find.byKey(const Key('floating-dashboard-bottom-bar')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('administrator can manage a report and post a comment', (
@@ -726,6 +748,15 @@ void main() {
     expect(find.text('Technician Dashboard'), findsOneWidget);
     expect(find.text('Assigned jobs'), findsOneWidget);
     expect(find.text('You do not have any assigned jobs.'), findsOneWidget);
+    expect(find.byKey(const Key('floating-dashboard-top-bar')), findsOneWidget);
+    expect(
+      find.byKey(const Key('floating-dashboard-bottom-bar')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('technician-bottom-nav-highlight')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('registered student is assigned the reporter role', (

@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/maintenance_report.dart';
 import '../services/reports/report_repository.dart';
+import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/reports/report_evidence_image.dart';
 import 'create_report.dart';
@@ -95,6 +96,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
     }).toList();
 
     return Scaffold(
+      extendBody: true,
       bottomNavigationBar: _ReportsNavigation(
         selectedIndex: _selectedTab,
         onSelected: (index) => setState(() => _selectedTab = index),
@@ -104,93 +106,103 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
         children: [
           SafeArea(
             bottom: false,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Stack(
               children: [
-                Row(
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    FloatingDashboardTopBar.height + 12,
+                    20,
+                    120,
+                  ),
                   children: [
-                    Tooltip(
-                      message: strings.t('openProfile'),
-                      child: InkWell(
-                        onTap: _openProfile,
-                        customBorder: const CircleBorder(),
-                        child: ProfileAvatar(
-                          fullName: widget.user.fullName,
-                          avatarPath: widget.user.avatarPath,
-                          radius: 28,
+                    Text(
+                      strings.t('myReports'),
+                      style: Theme.of(context).textTheme.displaySmall,
+                    ),
+                    const SizedBox(height: 24),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final filter in const [
+                          'All',
+                          'In Progress',
+                          'Resolved',
+                        ])
+                          ChoiceChip(
+                            label: Text(strings.dataLabel(filter)),
+                            selected: _filter == filter,
+                            showCheckmark: false,
+                            onSelected: (_) => setState(() => _filter = filter),
+                            labelStyle: TextStyle(
+                              color: colors.onPrimaryContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            selectedColor: colors.secondary,
+                            backgroundColor: colors.primaryContainer,
+                            side: BorderSide.none,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    if (displayedReports.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Text(
+                          strings.t('noReportsFilter'),
+                          textAlign: TextAlign.center,
                         ),
                       ),
-                    ),
-                    const Spacer(),
-                    ElevatedButton.icon(
-                      onPressed: _createReport,
-                      icon: const Icon(Icons.add_rounded, size: 26),
-                      label: Text(strings.t('newReport')),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(166, 52),
-                        textStyle: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    for (final report in displayedReports) ...[
+                      _ReportCard(
+                        report: report,
+                        reportRepository: widget.reportRepository,
+                        onTap: () => _openReport(report),
                       ),
-                    ),
+                      const SizedBox(height: 14),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 32),
-                Text(
-                  strings.t('myReports'),
-                  style: Theme.of(context).textTheme.displaySmall,
-                ),
-                const SizedBox(height: 24),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final filter in const [
-                      'All',
-                      'In Progress',
-                      'Resolved',
-                    ])
-                      ChoiceChip(
-                        label: Text(strings.dataLabel(filter)),
-                        selected: _filter == filter,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _filter = filter),
-                        labelStyle: TextStyle(
-                          color: colors.onPrimaryContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        selectedColor: colors.secondary,
-                        backgroundColor: colors.primaryContainer,
-                        side: BorderSide.none,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 9,
+                FloatingDashboardTopBar(
+                  child: Row(
+                    children: [
+                      Tooltip(
+                        message: strings.t('openProfile'),
+                        child: InkWell(
+                          onTap: _openProfile,
+                          customBorder: const CircleBorder(),
+                          child: ProfileAvatar(
+                            fullName: widget.user.fullName,
+                            avatarPath: widget.user.avatarPath,
+                            radius: 28,
+                          ),
                         ),
                       ),
-                  ],
+                      const Spacer(),
+                      ElevatedButton.icon(
+                        onPressed: _createReport,
+                        icon: const Icon(Icons.add_rounded, size: 26),
+                        label: Text(strings.t('newReport')),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(166, 52),
+                          textStyle: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 18),
-                if (displayedReports.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Text(
-                      strings.t('noReportsFilter'),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                for (final report in displayedReports) ...[
-                  _ReportCard(
-                    report: report,
-                    reportRepository: widget.reportRepository,
-                    onTap: () => _openReport(report),
-                  ),
-                  const SizedBox(height: 14),
-                ],
               ],
             ),
           ),
@@ -417,65 +429,54 @@ class _ReportsNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: Container(
-        height: 76,
-        margin: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(38),
-          border: Border.all(color: colors.outline, width: 1.2),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Stack(
-            children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                left: selectedIndex * constraints.maxWidth / 3,
-                top: 0,
-                bottom: 0,
-                width: constraints.maxWidth / 3,
-                child: Container(
-                  key: const Key('bottom-nav-highlight'),
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(32),
-                  ),
+    return FloatingBottomBarFrame(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              left: selectedIndex * constraints.maxWidth / 3,
+              top: 0,
+              bottom: 0,
+              width: constraints.maxWidth / 3,
+              child: Container(
+                key: const Key('bottom-nav-highlight'),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(32),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _NavItem(
-                      key: const Key('bottom-nav-reports'),
-                      icon: Icons.home_outlined,
-                      label: strings.t('reports'),
-                      onTap: () => onSelected(0),
-                    ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: _NavItem(
+                    key: const Key('bottom-nav-reports'),
+                    icon: Icons.home_outlined,
+                    label: strings.t('reports'),
+                    onTap: () => onSelected(0),
                   ),
-                  Expanded(
-                    child: _NavItem(
-                      key: const Key('bottom-nav-alerts'),
-                      icon: Icons.notifications_none_rounded,
-                      label: strings.t('alerts'),
-                      onTap: () => onSelected(1),
-                    ),
+                ),
+                Expanded(
+                  child: _NavItem(
+                    key: const Key('bottom-nav-alerts'),
+                    icon: Icons.notifications_none_rounded,
+                    label: strings.t('alerts'),
+                    onTap: () => onSelected(1),
                   ),
-                  Expanded(
-                    child: _NavItem(
-                      key: const Key('bottom-nav-profile'),
-                      icon: Icons.person_outline_rounded,
-                      label: strings.t('profile'),
-                      onTap: () => onSelected(2),
-                    ),
+                ),
+                Expanded(
+                  child: _NavItem(
+                    key: const Key('bottom-nav-profile'),
+                    icon: Icons.person_outline_rounded,
+                    label: strings.t('profile'),
+                    onTap: () => onSelected(2),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
