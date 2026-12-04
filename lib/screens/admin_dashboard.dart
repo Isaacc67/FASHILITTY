@@ -10,6 +10,7 @@ import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/reports/report_evidence_image.dart';
 import 'admin_report_detail.dart';
+import 'inbox_screen.dart';
 import 'profile_screen.dart';
 import 'technician_management.dart';
 
@@ -45,6 +46,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _selectedTab = 0;
   bool _techniciansLoading = true;
   String? _techniciansError;
+  int _unreadCount = 0;
+  int _inboxVersion = 0;
 
   int get _activeFilterCount =>
       [
@@ -59,6 +62,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void initState() {
     super.initState();
     _loadTechnicians();
+    _loadUnreadCount();
   }
 
   @override
@@ -85,6 +89,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _techniciansLoading = false;
       });
     }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final notifications = await widget.reportRepository.fetchNotifications(
+        widget.user,
+      );
+      if (mounted) {
+        setState(() {
+          _unreadCount = notifications.where((item) => !item.isRead).length;
+        });
+      }
+    } on ReportRepositoryException {
+      // Report management remains available if the inbox is unavailable.
+    }
+  }
+
+  void _selectTab(int index) {
+    setState(() {
+      _selectedTab = index;
+      if (index == 2) _inboxVersion++;
+    });
+    _loadUnreadCount();
   }
 
   Future<void> _openReport(MaintenanceReport report) async {
@@ -171,7 +198,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           for (final value in const [
                             'Submitted',
                             'Under Review',
-                            'Waiting For Reporter',
                             'In Progress',
                             'Resolved',
                             'Rejected',
@@ -314,7 +340,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       extendBody: true,
       bottomNavigationBar: _AdminNavigation(
         selectedIndex: _selectedTab,
-        onSelected: (index) => setState(() => _selectedTab = index),
+        unreadCount: _unreadCount,
+        onSelected: _selectTab,
       ),
       body: IndexedStack(
         index: _selectedTab,
@@ -323,13 +350,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           TechnicianManagementScreen(
             technicians: _technicians,
             technicianRepository: widget.technicianRepository,
+            reportRepository: widget.reportRepository,
             reports: widget.reports,
             embedded: true,
+          ),
+          InboxScreen(
+            key: ValueKey('admin-inbox-$_inboxVersion'),
+            user: widget.user,
+            reportRepository: widget.reportRepository,
+            embedded: true,
+            onUnreadChanged: (count) {
+              if (mounted && count != _unreadCount) {
+                setState(() => _unreadCount = count);
+              }
+            },
           ),
           ProfileScreen(
             user: widget.user,
             onLogout: widget.onLogout,
+            reportRepository: widget.reportRepository,
+            unreadCount: _unreadCount,
             embedded: true,
+            onUnreadChanged: (count) {
+              if (mounted && count != _unreadCount) {
+                setState(() => _unreadCount = count);
+              }
+            },
           ),
         ],
       ),
@@ -506,7 +552,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Tooltip(
                   message: strings.t('openProfile'),
                   child: InkWell(
-                    onTap: () => setState(() => _selectedTab = 2),
+                    onTap: () => setState(() => _selectedTab = 3),
                     customBorder: const CircleBorder(),
                     child: ProfileAvatar(
                       fullName: widget.user.fullName,
@@ -517,6 +563,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const Spacer(),
                 ElevatedButton.icon(
+                  key: const Key('admin-technicians-button'),
                   onPressed: () => setState(() => _selectedTab = 1),
                   icon: const Icon(Icons.edit_outlined),
                   label: Text(strings.t('technicians')),
@@ -700,10 +747,13 @@ class _AdminReportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
+    final isClosed = report.status == 'Resolved' || report.status == 'Rejected';
     return Material(
       key: Key('admin-report-card-${report.id}'),
       color: report.isEscalated
           ? colors.errorContainer.withValues(alpha: 0.55)
+          : isClosed
+          ? colors.surfaceContainerHigh
           : colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
@@ -813,10 +863,12 @@ class _AdminPill extends StatelessWidget {
 class _AdminNavigation extends StatelessWidget {
   const _AdminNavigation({
     required this.selectedIndex,
+    required this.unreadCount,
     required this.onSelected,
   });
 
   final int selectedIndex;
+  final int unreadCount;
   final ValueChanged<int> onSelected;
 
   @override
@@ -830,10 +882,10 @@ class _AdminNavigation extends StatelessWidget {
             AnimatedPositioned(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
-              left: selectedIndex * constraints.maxWidth / 3,
+              left: selectedIndex * constraints.maxWidth / 4,
               top: 0,
               bottom: 0,
-              width: constraints.maxWidth / 3,
+              width: constraints.maxWidth / 4,
               child: Container(
                 decoration: BoxDecoration(
                   color: colors.primaryContainer,
@@ -853,15 +905,23 @@ class _AdminNavigation extends StatelessWidget {
                 Expanded(
                   child: _AdminNavItem(
                     icon: Icons.groups_outlined,
-                    label: strings.t('team'),
+                    label: strings.t('technicians'),
                     onTap: () => onSelected(1),
+                  ),
+                ),
+                Expanded(
+                  child: _AdminNavItem(
+                    icon: Icons.notifications_none_rounded,
+                    label: strings.t('inbox'),
+                    badgeCount: unreadCount,
+                    onTap: () => onSelected(2),
                   ),
                 ),
                 Expanded(
                   child: _AdminNavItem(
                     icon: Icons.person_outline_rounded,
                     label: strings.t('profile'),
-                    onTap: () => onSelected(2),
+                    onTap: () => onSelected(3),
                   ),
                 ),
               ],
@@ -878,11 +938,13 @@ class _AdminNavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -893,9 +955,13 @@ class _AdminNavItem extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: colors.primary, size: 24),
+          Badge.count(
+            count: badgeCount,
+            isLabelVisible: badgeCount > 0,
+            child: Icon(icon, color: colors.primary, size: 24),
+          ),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: colors.onSurface, fontSize: 12)),
+          Text(label, style: TextStyle(color: colors.onSurface, fontSize: 9)),
         ],
       ),
     );

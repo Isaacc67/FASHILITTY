@@ -11,9 +11,9 @@ class MaintenanceReport {
     this.assignedTechnician = 'Unassigned',
     this.databaseId,
     this.assignedTechnicianId,
+    this.reporterId,
     this.evidencePath,
     this.dueAt,
-    this.internalNotes = '',
     this.isEscalated = false,
   }) : submittedAt = submittedAt ?? DateTime.now();
 
@@ -28,9 +28,9 @@ class MaintenanceReport {
   String assignedTechnician;
   final String? databaseId;
   String? assignedTechnicianId;
+  final String? reporterId;
   String? evidencePath;
   DateTime? dueAt;
-  String internalNotes;
   bool isEscalated;
 
   MaintenanceReport copy() {
@@ -46,9 +46,9 @@ class MaintenanceReport {
       assignedTechnician: assignedTechnician,
       databaseId: databaseId,
       assignedTechnicianId: assignedTechnicianId,
+      reporterId: reporterId,
       evidencePath: evidencePath,
       dueAt: dueAt,
-      internalNotes: internalNotes,
       isEscalated: isEscalated,
     );
   }

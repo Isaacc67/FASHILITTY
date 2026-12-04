@@ -400,7 +400,6 @@ class SupabaseAuthRepository extends AuthRepository {
       },
       role: switch (profile['role']) {
         'reporter' => UserRole.reporter,
-        'technician' => UserRole.technician,
         'administrator' => UserRole.administrator,
         _ => throw const AuthException('Unknown application role.'),
       },

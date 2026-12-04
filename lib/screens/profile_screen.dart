@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
+import '../services/reports/report_repository.dart';
 import '../widgets/auth/auth_scope.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/profile/profile_menu_tile.dart';
@@ -9,61 +10,33 @@ import 'about_screen.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'language_appearance_screen.dart';
+import 'inbox_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.user,
     required this.onLogout,
+    required this.reportRepository,
     super.key,
     this.embedded = false,
+    this.unreadCount = 0,
+    this.onUnreadChanged,
   });
 
   final AppUser user;
   final VoidCallback onLogout;
+  final ReportRepository reportRepository;
   final bool embedded;
+  final int unreadCount;
+  final ValueChanged<int>? onUnreadChanged;
 
   String _accountLabel(AppLocalizations strings) => switch (user.role) {
     UserRole.reporter =>
       user.accountType == AccountType.student
           ? strings.studentAccount
           : strings.staffAccount,
-    UserRole.technician => strings.technicianAccount,
     UserRole.administrator => strings.administratorAccount,
   };
-
-  void _showComingSoon(BuildContext context, String feature) {
-    final strings = AppLocalizations.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                feature,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(strings.comingNext, textAlign: TextAlign.center),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(strings.gotIt),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   Future<void> _confirmLogout(BuildContext context) async {
     final strings = AppLocalizations.of(context);
@@ -181,7 +154,17 @@ class ProfileScreen extends StatelessWidget {
           ProfileMenuTile(
             icon: Icons.notifications_none_rounded,
             label: strings.inbox,
-            onTap: () => _showComingSoon(context, strings.inbox),
+            badgeCount: unreadCount,
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (context) => InboxScreen(
+                  user: user,
+                  reportRepository: reportRepository,
+                  onUnreadChanged: onUnreadChanged,
+                ),
+              ),
+            ),
           ),
           ProfileMenuTile(
             icon: Icons.light_mode_outlined,

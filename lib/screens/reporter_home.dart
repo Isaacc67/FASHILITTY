@@ -8,6 +8,7 @@ import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/reports/report_evidence_image.dart';
 import 'create_report.dart';
+import 'inbox_screen.dart';
 import 'profile_screen.dart';
 import 'report_status.dart';
 
@@ -32,6 +33,29 @@ class ReporterHomeScreen extends StatefulWidget {
 class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
   String _filter = 'All';
   int _selectedTab = 0;
+  int _unreadCount = 0;
+  int _inboxVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnreadCount();
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final notifications = await widget.reportRepository.fetchNotifications(
+        widget.user,
+      );
+      if (mounted) {
+        setState(() {
+          _unreadCount = notifications.where((item) => !item.isRead).length;
+        });
+      }
+    } on ReportRepositoryException {
+      // The reports dashboard remains usable if notification loading fails.
+    }
+  }
 
   Future<void> _createReport() async {
     final report = await Navigator.push<MaintenanceReport>(
@@ -82,6 +106,14 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
     setState(() => _selectedTab = 2);
   }
 
+  void _selectTab(int index) {
+    setState(() {
+      _selectedTab = index;
+      if (index == 1) _inboxVersion++;
+    });
+    _loadUnreadCount();
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -99,7 +131,8 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
       extendBody: true,
       bottomNavigationBar: _ReportsNavigation(
         selectedIndex: _selectedTab,
-        onSelected: (index) => setState(() => _selectedTab = index),
+        unreadCount: _unreadCount,
+        onSelected: _selectTab,
       ),
       body: IndexedStack(
         index: _selectedTab,
@@ -206,32 +239,28 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
               ],
             ),
           ),
-          SafeArea(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.notifications_none_rounded,
-                      size: 48,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      strings.t('alertsComingSoon'),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          InboxScreen(
+            key: ValueKey('reporter-inbox-$_inboxVersion'),
+            user: widget.user,
+            reportRepository: widget.reportRepository,
+            embedded: true,
+            onUnreadChanged: (count) {
+              if (mounted && count != _unreadCount) {
+                setState(() => _unreadCount = count);
+              }
+            },
           ),
           ProfileScreen(
             user: widget.user,
             onLogout: widget.onLogout,
+            reportRepository: widget.reportRepository,
+            unreadCount: _unreadCount,
             embedded: true,
+            onUnreadChanged: (count) {
+              if (mounted && count != _unreadCount) {
+                setState(() => _unreadCount = count);
+              }
+            },
           ),
         ],
       ),
@@ -419,10 +448,12 @@ class _ReportPill extends StatelessWidget {
 class _ReportsNavigation extends StatelessWidget {
   const _ReportsNavigation({
     required this.selectedIndex,
+    required this.unreadCount,
     required this.onSelected,
   });
 
   final int selectedIndex;
+  final int unreadCount;
   final ValueChanged<int> onSelected;
 
   @override
@@ -463,6 +494,7 @@ class _ReportsNavigation extends StatelessWidget {
                     key: const Key('bottom-nav-alerts'),
                     icon: Icons.notifications_none_rounded,
                     label: strings.t('alerts'),
+                    badgeCount: unreadCount,
                     onTap: () => onSelected(1),
                   ),
                 ),
@@ -489,11 +521,13 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.onTap,
     super.key,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -504,9 +538,13 @@ class _NavItem extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: colors.primary, size: 24),
+          Badge.count(
+            count: badgeCount,
+            isLabelVisible: badgeCount > 0,
+            child: Icon(icon, color: colors.primary, size: 24),
+          ),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(color: colors.onSurface, fontSize: 12)),
+          Text(label, style: TextStyle(color: colors.onSurface, fontSize: 9)),
         ],
       ),
     );

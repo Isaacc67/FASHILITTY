@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tarcare/data/sample_data.dart';
 import 'package:tarcare/main.dart';
 import 'package:tarcare/models/app_user.dart';
+import 'package:tarcare/models/app_notification.dart';
 import 'package:tarcare/models/maintenance_report.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
@@ -256,7 +257,6 @@ void main() {
       priority: 'Low',
       category: report.category,
       location: report.location,
-      internalNotes: '',
       isEscalated: false,
       changeNote: 'Duplicate report.',
     );
@@ -295,7 +295,6 @@ void main() {
       priority: 'Medium',
       category: report.category,
       location: report.location,
-      internalNotes: '',
       isEscalated: false,
       assignedTechnicianId: report.assignedTechnicianId,
     );
@@ -305,7 +304,6 @@ void main() {
       priority: 'Medium',
       category: report.category,
       location: report.location,
-      internalNotes: '',
       isEscalated: false,
       assignedTechnicianId: report.assignedTechnicianId,
     );
@@ -542,12 +540,36 @@ void main() {
 
     expect(find.text('Dashboard'), findsWidgets);
     expect(find.text('Maintenance Reports'), findsOneWidget);
-    expect(find.text('Technicians'), findsOneWidget);
-    expect(find.byKey(const Key('floating-dashboard-top-bar')), findsOneWidget);
+    expect(find.byKey(const Key('admin-technicians-button')), findsOneWidget);
     expect(
       find.byKey(const Key('floating-dashboard-bottom-bar')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('administrator can inspect workload and assign a report', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.byKey(const Key('admin-technicians-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('technician-search')), findsOneWidget);
+    expect(find.text('Test Technician'), findsOneWidget);
+    expect(find.text('0/4'), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const Key('technician-card-test-technician')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('technician-card-test-technician')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assign-report-from-team')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Air conditioner rosak'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Air conditioner rosak'), findsOneWidget);
+    expect(find.text('TC-1001 · H206'), findsOneWidget);
   });
 
   testWidgets('administrator can manage a report and post a comment', (
@@ -619,6 +641,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -60));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Medium'));
     await tester.scrollUntilVisible(
       find.text('Furniture'),
@@ -710,7 +734,9 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Assign a technician before setting this status.'),
+      find.text(
+        'Assign a maintenance staff member before setting this status.',
+      ),
       findsOneWidget,
     );
     expect(find.byKey(const Key('save-report-management')), findsOneWidget);
@@ -742,21 +768,136 @@ void main() {
     expect(find.byKey(const Key('activity-history-expansion')), findsOneWidget);
   });
 
-  testWidgets('technician is routed to assigned jobs', (tester) async {
-    await _login(tester, id: 'TECH001', password: 'test-password');
+  testWidgets('administrator can add a technician record', (tester) async {
+    final auth = _TestAuthRepository();
+    final technicianRepository = _TestTechnicianRepository();
+    await auth.signIn(institutionalId: 'ADM001', password: 'test-password');
+    await tester.pumpWidget(
+      _testApp(
+        authRepository: auth,
+        technicianRepository: technicianRepository,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('admin-technicians-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-technician')));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Technician Dashboard'), findsOneWidget);
-    expect(find.text('Assigned jobs'), findsOneWidget);
-    expect(find.text('You do not have any assigned jobs.'), findsOneWidget);
-    expect(find.byKey(const Key('floating-dashboard-top-bar')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('technician-staff-id-field')),
+      'TECH002',
+    );
+    await tester.enterText(
+      find.byKey(const Key('technician-name-field')),
+      'New Technician',
+    );
+    await tester.enterText(
+      find.byKey(const Key('technician-phone-field')),
+      '0123456789',
+    );
+    await tester.enterText(
+      find.byKey(const Key('technician-specialty-field')),
+      'Electrical',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
     expect(
-      find.byKey(const Key('floating-dashboard-bottom-bar')),
+      technicianRepository.technicians.any(
+        (technician) =>
+            technician.name == 'New Technician' &&
+            technician.institutionalId == 'TECH002',
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('administrator filters technicians from the search bar', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.byKey(const Key('admin-technicians-button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('technician-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter technicians'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilterChip, 'Unavailable'));
+    await tester.tap(find.byKey(const Key('apply-technician-filters')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No maintenance staff match these filters.'),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const Key('technician-bottom-nav-highlight')),
-      findsOneWidget,
+  });
+
+  testWidgets('reporter inbox shows only relevant notifications', (
+    tester,
+  ) async {
+    final repository = InMemoryReportRepository(
+      sampleReports,
+      notifications: [
+        _notification(
+          id: 'reporter-alert',
+          recipientId: 'test-student',
+          type: 'report_updated',
+          title: 'Reporter-only update',
+        ),
+        _notification(
+          id: 'admin-alert',
+          recipientId: 'test-admin',
+          type: 'new_report',
+          title: 'Admin-only update',
+        ),
+      ],
     );
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: '2414248', password: 'test-password');
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('profile-inbox-badge')), findsOneWidget);
+
+    await tester.tap(find.text('Alerts'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reporter-only update'), findsOneWidget);
+    expect(find.text('Admin-only update'), findsNothing);
+    expect(find.text('Inbox'), findsOneWidget);
+    expect(find.byKey(const Key('mark-all-notifications-read')), findsNothing);
+  });
+
+  testWidgets('administrator receives report notifications', (tester) async {
+    final repository = InMemoryReportRepository(
+      sampleReports,
+      notifications: [
+        _notification(
+          id: 'admin-new-report',
+          recipientId: 'test-admin',
+          type: 'new_report',
+          title: 'New classroom issue',
+        ),
+      ],
+    );
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: 'ADM001', password: 'test-password');
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Inbox'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New classroom issue'), findsOneWidget);
+    expect(find.text('New report submitted'), findsOneWidget);
   });
 
   testWidgets('registered student is assigned the reporter role', (
@@ -845,14 +986,34 @@ void main() {
   });
 }
 
+AppNotification _notification({
+  required String id,
+  required String recipientId,
+  required String type,
+  required String title,
+}) {
+  return AppNotification(
+    id: id,
+    recipientId: recipientId,
+    type: type,
+    createdAt: DateTime(2026, 12, 3, 10, 30),
+    reportDatabaseId: 'notification-report',
+    reportNumber: 'TC-4001',
+    reportTitle: title,
+    status: 'In Progress',
+    actorName: 'FASHILITTY user',
+  );
+}
+
 FashilittyApp _testApp({
   _TestAuthRepository? authRepository,
   AppSettingsController? settingsController,
   ReportRepository? reportRepository,
+  TechnicianRepository? technicianRepository,
 }) {
   return FashilittyApp(
     authRepository: authRepository ?? _TestAuthRepository(),
-    technicianRepository: _TestTechnicianRepository(),
+    technicianRepository: technicianRepository ?? _TestTechnicianRepository(),
     reportRepository: reportRepository,
     settingsController: settingsController,
   );
@@ -964,14 +1125,6 @@ class _TestAuthRepository extends AuthRepository {
         accountType: AccountType.staff,
         role: UserRole.administrator,
       ),
-      'TECH001' => const AppUser(
-        id: 'test-technician',
-        fullName: 'Test Technician',
-        institutionalId: 'TECH001',
-        email: 'technician@example.com',
-        accountType: AccountType.staff,
-        role: UserRole.technician,
-      ),
       _ => throw const AuthException('The ID or password is incorrect.'),
     };
     notifyListeners();
@@ -1061,16 +1214,36 @@ class _TestAuthRepository extends AuthRepository {
 }
 
 class _TestTechnicianRepository implements TechnicianRepository {
+  final List<Technician> technicians = [
+    Technician(
+      id: 'test-technician',
+      institutionalId: 'TECH001',
+      name: 'Test Technician',
+      specialty: 'General',
+    ),
+  ];
+
   @override
   Future<List<Technician>> fetchTechnicians() async {
-    return [
-      Technician(
-        id: 'test-technician',
-        institutionalId: 'TECH001',
-        name: 'Test Technician',
-        specialty: 'General',
-      ),
-    ];
+    return technicians;
+  }
+
+  @override
+  Future<Technician> createTechnician({
+    required String institutionalId,
+    required String name,
+    required String phone,
+    required String specialty,
+  }) async {
+    final technician = Technician(
+      id: 'test-technician-${technicians.length + 1}',
+      institutionalId: institutionalId,
+      name: name,
+      phone: phone,
+      specialty: specialty,
+    );
+    technicians.add(technician);
+    return technician;
   }
 
   @override

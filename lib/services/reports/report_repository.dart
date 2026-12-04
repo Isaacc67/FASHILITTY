@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../models/app_user.dart';
+import '../../models/app_notification.dart';
 import '../../models/maintenance_report.dart';
 import '../../models/report_comment.dart';
 import '../../models/report_event.dart';
@@ -24,7 +25,6 @@ abstract interface class ReportRepository {
     required String priority,
     required String category,
     required String location,
-    required String internalNotes,
     required bool isEscalated,
     String? assignedTechnicianId,
     DateTime? dueAt,
@@ -42,6 +42,10 @@ abstract interface class ReportRepository {
     required AppUser author,
     required String body,
   });
+
+  Future<List<AppNotification>> fetchNotifications(AppUser user);
+
+  Future<void> markNotificationRead(String notificationId);
 }
 
 class ReportRepositoryException implements Exception {

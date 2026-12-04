@@ -169,16 +169,6 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
       );
     }
 
-    if (report.status == 'Waiting For Reporter') {
-      steps.add(
-        _ProgressStep(
-          title: strings.t('waitingForReporterTimeline'),
-          detail: strings.t('waitingForReporterDetail'),
-          state: _ProgressState.current,
-        ),
-      );
-      return steps;
-    }
     if (report.status == 'Rejected') {
       steps.add(
         _ProgressStep(
@@ -196,7 +186,13 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
         detail: assigned
             ? report.assignedTechnician
             : strings.t('awaitingAssignment'),
-        state: assigned ? _ProgressState.complete : _ProgressState.pending,
+        state: report.status == 'Under Review'
+            ? assigned
+                  ? _ProgressState.current
+                  : _ProgressState.pending
+            : assigned
+            ? _ProgressState.complete
+            : _ProgressState.pending,
       ),
     );
     if (report.status == 'In Progress' || report.status == 'Resolved') {
@@ -435,7 +431,8 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                   style: IconButton.styleFrom(
                     backgroundColor: colors.secondary,
                     foregroundColor: colors.onSecondary,
-                    minimumSize: const Size(52, 52),
+                    minimumSize: const Size(46, 46),
+                    maximumSize: const Size(46, 46),
                   ),
                 ),
               ],

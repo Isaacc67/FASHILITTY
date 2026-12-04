@@ -73,6 +73,35 @@ Run `202612020008_expand_admin_workflow.sql` last. It adds due dates, internal
 notes, escalation, request-information and rejection statuses, plus richer
 activity-history records for administrator actions.
 
+Run `202612030009_add_technician_workflow.sql` after it. This adds the secure
+technician job workflow, technician availability updates, and the acknowledged,
+blocked, waiting-for-parts, and waiting-for-access report statuses.
+
+Run `202612030010_create_role_inbox.sql` after it. It creates each user's private
+inbox, read/unread controls, and automatic notifications for report submissions,
+assignments, status changes, escalations, maintenance updates, and comments.
+
+Run `202612030011_merge_technicians_into_admins.sql` after it. This converts
+existing technician accounts to administrators temporarily and enforces the
+two-role account model.
+
+Run `202612040012_make_technicians_managed_records.sql` after it. It creates the
+standalone technician directory managed by administrators, keeps existing
+report assignments, disables obsolete technician login accounts, and removes
+the technician task and inbox functions. Technicians no longer authenticate;
+the only signed-in roles are reporter and administrator.
+
+Run `202612040013_remove_technician_account_remnants.sql` after it. It removes
+the obsolete private-notes column and technician-account notification types,
+then installs the final administrator report-management function.
+
+Run `202612040014_simplify_report_statuses.sql` after it. It converts legacy
+maintenance-only statuses into the five reporter/admin workflow states and
+restricts future updates to those states.
+
+Run `202612040015_remove_mark_all_notifications_read.sql` last. It removes the
+unused bulk-read inbox function so notifications are acknowledged individually.
+
 ## Run Flutter with Supabase
 
 ```shell

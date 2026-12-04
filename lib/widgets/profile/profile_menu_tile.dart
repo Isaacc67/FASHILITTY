@@ -6,11 +6,13 @@ class ProfileMenuTile extends StatelessWidget {
     required this.label,
     required this.onTap,
     super.key,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +34,15 @@ class ProfileMenuTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: colors.outline, width: 1.2),
                 ),
-                child: Icon(icon, size: 24, color: colors.onSurface),
+                child: badgeCount > 0
+                    ? Badge.count(
+                        key: const Key('profile-inbox-badge'),
+                        count: badgeCount,
+                        backgroundColor: colors.error,
+                        textColor: colors.onError,
+                        child: Icon(icon, size: 24, color: colors.onSurface),
+                      )
+                    : Icon(icon, size: 24, color: colors.onSurface),
               ),
               const SizedBox(width: 13),
               Expanded(

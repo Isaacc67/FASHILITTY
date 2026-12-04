@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../models/app_user.dart';
+import '../../models/app_notification.dart';
 import '../../models/maintenance_report.dart';
 import '../../models/report_comment.dart';
 import '../../models/report_event.dart';
@@ -14,7 +15,7 @@ class SupabaseReportRepository implements ReportRepository {
   final supabase.SupabaseClient _client;
 
   static const _reportSelect =
-      '*, assigned_profile:profiles!reports_assigned_technician_id_fkey(full_name, technician_details(specialty))';
+      '*, assigned_technician:technicians!reports_assigned_technician_id_fkey(full_name, specialty)';
 
   @override
   Future<List<MaintenanceReport>> fetchReports(AppUser user) async {
@@ -96,7 +97,6 @@ class SupabaseReportRepository implements ReportRepository {
     required String priority,
     required String category,
     required String location,
-    required String internalNotes,
     required bool isEscalated,
     String? assignedTechnicianId,
     DateTime? dueAt,
@@ -117,7 +117,6 @@ class SupabaseReportRepository implements ReportRepository {
           'new_category': category.trim(),
           'new_location': location.trim(),
           'new_due_at': dueAt?.toUtc().toIso8601String(),
-          'new_internal_notes': internalNotes.trim(),
           'new_is_escalated': isEscalated,
           'change_note': changeNote?.trim(),
         },
@@ -208,6 +207,53 @@ class SupabaseReportRepository implements ReportRepository {
     }
   }
 
+  @override
+  Future<List<AppNotification>> fetchNotifications(AppUser user) async {
+    try {
+      final rows = await _client
+          .from('app_notifications')
+          .select(
+            'id, recipient_id, report_id, notification_type, data, created_at, read_at',
+          )
+          .order('created_at', ascending: false);
+      return rows.map((row) {
+        final data = row['data'] as Map<String, dynamic>? ?? const {};
+        return AppNotification(
+          id: '${row['id']}',
+          recipientId: row['recipient_id'] as String,
+          type: row['notification_type'] as String,
+          createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+          reportDatabaseId: row['report_id'] as String?,
+          reportNumber: data['report_number']?.toString(),
+          reportTitle: data['report_title'] as String?,
+          status: data['status'] == null
+              ? null
+              : _displayValue(data['status'] as String),
+          actorName: data['actor_name'] as String?,
+          readAt: row['read_at'] == null
+              ? null
+              : DateTime.parse(row['read_at'] as String).toLocal(),
+        );
+      }).toList();
+    } on supabase.PostgrestException catch (error) {
+      throw ReportRepositoryException(error.message);
+    }
+  }
+
+  @override
+  Future<void> markNotificationRead(String notificationId) async {
+    try {
+      await _client.rpc(
+        'mark_notification_read',
+        params: {'target_notification_id': int.parse(notificationId)},
+      );
+    } on FormatException {
+      throw const ReportRepositoryException('Invalid notification.');
+    } on supabase.PostgrestException catch (error) {
+      throw ReportRepositoryException(error.message);
+    }
+  }
+
   ReportComment _mapComment(Map<String, dynamic> row) {
     final author = row['author'] as Map<String, dynamic>?;
     return ReportComment(
@@ -219,14 +265,8 @@ class SupabaseReportRepository implements ReportRepository {
   }
 
   MaintenanceReport _mapReport(Map<String, dynamic> row) {
-    final assignedProfile = row['assigned_profile'] as Map<String, dynamic>?;
-    final technicianDetails = assignedProfile?['technician_details'];
-    String? specialty;
-    if (technicianDetails is List && technicianDetails.isNotEmpty) {
-      specialty = (technicianDetails.first as Map)['specialty'] as String?;
-    } else if (technicianDetails is Map) {
-      specialty = technicianDetails['specialty'] as String?;
-    }
+    final assignedProfile = row['assigned_technician'] as Map<String, dynamic>?;
+    final specialty = assignedProfile?['specialty'] as String?;
     final assignedName = assignedProfile?['full_name'] as String?;
     final assignment = assignedName == null
         ? 'Unassigned'
@@ -246,11 +286,11 @@ class SupabaseReportRepository implements ReportRepository {
       priority: _displayValue(row['priority'] as String),
       assignedTechnician: assignment,
       assignedTechnicianId: row['assigned_technician_id'] as String?,
+      reporterId: row['reporter_id'] as String?,
       evidencePath: row['evidence_path'] as String?,
       dueAt: row['due_at'] == null
           ? null
           : DateTime.parse(row['due_at'] as String).toLocal(),
-      internalNotes: row['internal_notes'] as String? ?? '',
       isEscalated: row['is_escalated'] as bool? ?? false,
     );
   }

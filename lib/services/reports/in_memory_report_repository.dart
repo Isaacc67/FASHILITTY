@@ -1,19 +1,24 @@
 import 'dart:typed_data';
 
 import '../../models/app_user.dart';
+import '../../models/app_notification.dart';
 import '../../models/maintenance_report.dart';
 import '../../models/report_comment.dart';
 import '../../models/report_event.dart';
 import 'report_repository.dart';
 
 class InMemoryReportRepository implements ReportRepository {
-  InMemoryReportRepository(Iterable<MaintenanceReport> reports)
-    : _reports = reports.map((report) => report.copy()).toList();
+  InMemoryReportRepository(
+    Iterable<MaintenanceReport> reports, {
+    Iterable<AppNotification> notifications = const [],
+  }) : _reports = reports.map((report) => report.copy()).toList(),
+       _notifications = notifications.toList();
 
   final List<MaintenanceReport> _reports;
   final Map<String, List<ReportComment>> _comments = {};
   final Map<String, List<ReportEvent>> _events = {};
   final Map<String, Uint8List> _evidence = {};
+  final List<AppNotification> _notifications;
 
   @override
   Future<List<MaintenanceReport>> fetchReports(AppUser user) async {
@@ -47,8 +52,15 @@ class InMemoryReportRepository implements ReportRepository {
       category: category,
       description: description,
       evidencePath: evidencePath,
+      reporterId: reporter.id,
     );
     _reports.insert(0, report);
+    _addNotification(
+      recipientId: 'test-admin',
+      type: 'new_report',
+      report: report,
+      actorName: reporter.fullName,
+    );
     return report.copy();
   }
 
@@ -59,7 +71,6 @@ class InMemoryReportRepository implements ReportRepository {
     required String priority,
     required String category,
     required String location,
-    required String internalNotes,
     required bool isEscalated,
     String? assignedTechnicianId,
     DateTime? dueAt,
@@ -70,7 +81,6 @@ class InMemoryReportRepository implements ReportRepository {
     report.assignedTechnicianId = assignedTechnicianId;
     report.category = category;
     report.location = location;
-    report.internalNotes = internalNotes;
     report.isEscalated = isEscalated;
     report.dueAt = dueAt;
     final reportId = report.databaseId;
@@ -92,6 +102,15 @@ class InMemoryReportRepository implements ReportRepository {
       (item) => item.databaseId == report.databaseId,
     );
     if (index != -1) _reports[index] = report.copy();
+    if (report.reporterId != null) {
+      _addNotification(
+        recipientId: report.reporterId!,
+        type: isEscalated ? 'report_escalated' : 'report_updated',
+        report: report,
+        status: status,
+        actorName: 'Test Administrator',
+      );
+    }
     return report;
   }
 
@@ -123,6 +142,68 @@ class InMemoryReportRepository implements ReportRepository {
       createdAt: DateTime.now(),
     );
     _comments.putIfAbsent(reportDatabaseId, () => []).add(comment);
+    final report = _reports.where(
+      (item) => item.databaseId == reportDatabaseId,
+    );
+    if (report.isNotEmpty) {
+      final target = report.first;
+      final recipients = <String>{
+        if (target.reporterId != null) target.reporterId!,
+        'test-admin',
+      }..remove(author.id);
+      for (final recipientId in recipients) {
+        _addNotification(
+          recipientId: recipientId,
+          type: 'new_comment',
+          report: target,
+          actorName: author.fullName,
+        );
+      }
+    }
     return comment;
+  }
+
+  @override
+  Future<List<AppNotification>> fetchNotifications(AppUser user) async {
+    final result =
+        _notifications
+            .where((notification) => notification.recipientId == user.id)
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List.unmodifiable(result);
+  }
+
+  @override
+  Future<void> markNotificationRead(String notificationId) async {
+    final index = _notifications.indexWhere(
+      (notification) => notification.id == notificationId,
+    );
+    if (index != -1) {
+      _notifications[index] = _notifications[index].copyWith(
+        readAt: DateTime.now(),
+      );
+    }
+  }
+
+  void _addNotification({
+    required String recipientId,
+    required String type,
+    required MaintenanceReport report,
+    String? status,
+    String? actorName,
+  }) {
+    _notifications.add(
+      AppNotification(
+        id: 'notification-${DateTime.now().microsecondsSinceEpoch}-${_notifications.length}',
+        recipientId: recipientId,
+        type: type,
+        createdAt: DateTime.now(),
+        reportDatabaseId: report.databaseId,
+        reportNumber: report.id,
+        reportTitle: report.title,
+        status: status,
+        actorName: actorName,
+      ),
+    );
   }
 }

@@ -12,12 +12,10 @@ class SupabaseTechnicianRepository implements TechnicianRepository {
   Future<List<Technician>> fetchTechnicians() async {
     try {
       final rows = await _client
-          .from('profiles')
+          .from('technicians')
           .select(
-            'id, institutional_id, full_name, '
-            'technician_details(specialty, is_available)',
+            'id, staff_id, full_name, phone, specialty, is_available, active',
           )
-          .eq('role', 'technician')
           .order('full_name');
 
       return rows.map(_mapTechnician).toList();
@@ -27,36 +25,59 @@ class SupabaseTechnicianRepository implements TechnicianRepository {
   }
 
   @override
+  Future<Technician> createTechnician({
+    required String institutionalId,
+    required String name,
+    required String phone,
+    required String specialty,
+  }) async {
+    try {
+      final row = await _client
+          .from('technicians')
+          .insert({
+            'staff_id': institutionalId.trim().toUpperCase(),
+            'full_name': name.trim(),
+            'phone': phone.trim(),
+            'specialty': specialty.trim(),
+          })
+          .select(
+            'id, staff_id, full_name, phone, specialty, is_available, active',
+          )
+          .single();
+      return _mapTechnician(row);
+    } on PostgrestException catch (error) {
+      throw TechnicianRepositoryException(error.message);
+    }
+  }
+
+  @override
   Future<void> updateTechnician(Technician technician) async {
     try {
       await _client
-          .from('technician_details')
+          .from('technicians')
           .update({
+            'staff_id': technician.institutionalId.trim().toUpperCase(),
+            'full_name': technician.name.trim(),
+            'phone': technician.phone.trim(),
             'specialty': technician.specialty,
             'is_available': technician.isAvailable,
+            'active': technician.isActive,
           })
-          .eq('user_id', technician.id);
+          .eq('id', technician.id);
     } on PostgrestException catch (error) {
       throw TechnicianRepositoryException(error.message);
     }
   }
 
   Technician _mapTechnician(Map<String, dynamic> row) {
-    final rawDetails = row['technician_details'];
-    final details = switch (rawDetails) {
-      Map<String, dynamic>() => rawDetails,
-      List() when rawDetails.isNotEmpty => Map<String, dynamic>.from(
-        rawDetails.first as Map,
-      ),
-      _ => <String, dynamic>{},
-    };
-
     return Technician(
       id: row['id'] as String,
-      institutionalId: row['institutional_id'] as String,
+      institutionalId: row['staff_id'] as String,
       name: row['full_name'] as String,
-      specialty: details['specialty'] as String? ?? 'General',
-      isAvailable: details['is_available'] as bool? ?? true,
+      phone: row['phone'] as String? ?? '',
+      specialty: row['specialty'] as String? ?? 'General',
+      isAvailable: row['is_available'] as bool? ?? true,
+      isActive: row['active'] as bool? ?? true,
     );
   }
 }

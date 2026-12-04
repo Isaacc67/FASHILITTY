@@ -143,7 +143,6 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
         category: result.category,
         location: result.location,
         dueAt: result.dueAt,
-        internalNotes: result.internalNotes,
         isEscalated: _report.isEscalated,
         assignedTechnicianId: result.technicianId,
         changeNote: strings.t('reportSettingsUpdated'),
@@ -191,7 +190,6 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
         priority: _report.priority,
         category: _report.category,
         location: _report.location,
-        internalNotes: _report.internalNotes,
         isEscalated: isEscalated ?? _report.isEscalated,
         assignedTechnicianId: _report.assignedTechnicianId,
         dueAt: _report.dueAt,
@@ -456,33 +454,6 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   ),
               ],
             ),
-            if (_report.internalNotes.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(
-                strings.t('internalNotes'),
-                style: TextStyle(
-                  color: colors.onSurface,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.lock_outline_rounded, color: colors.primary),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(_report.internalNotes)),
-                  ],
-                ),
-              ),
-            ],
             const SizedBox(height: 24),
             Text(
               strings.t('comments'),
@@ -542,7 +513,8 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   style: IconButton.styleFrom(
                     backgroundColor: colors.secondary,
                     foregroundColor: colors.onSecondary,
-                    minimumSize: const Size(52, 52),
+                    minimumSize: const Size(46, 46),
+                    maximumSize: const Size(46, 46),
                   ),
                 ),
               ],

@@ -12,7 +12,6 @@ class AdminReportEditResult {
     required this.category,
     required this.location,
     required this.dueAt,
-    required this.internalNotes,
   });
 
   final String status;
@@ -21,7 +20,6 @@ class AdminReportEditResult {
   final String category;
   final String location;
   final DateTime? dueAt;
-  final String internalNotes;
 }
 
 class AdminEditReportScreen extends StatefulWidget {
@@ -52,7 +50,6 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
   String? _technicianId;
   late final TextEditingController _categoryController;
   late final TextEditingController _locationController;
-  late final TextEditingController _internalNotesController;
   DateTime? _dueAt;
 
   @override
@@ -63,9 +60,6 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
     _technicianId = widget.report.assignedTechnicianId;
     _categoryController = TextEditingController(text: widget.report.category);
     _locationController = TextEditingController(text: widget.report.location);
-    _internalNotesController = TextEditingController(
-      text: widget.report.internalNotes,
-    );
     _dueAt = widget.report.dueAt;
   }
 
@@ -73,7 +67,6 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
   void dispose() {
     _categoryController.dispose();
     _locationController.dispose();
-    _internalNotesController.dispose();
     super.dispose();
   }
 
@@ -126,7 +119,6 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
         category: _categoryController.text.trim(),
         location: _locationController.text.trim(),
         dueAt: _dueAt,
-        internalNotes: _internalNotesController.text.trim(),
       ),
     );
   }
@@ -301,22 +293,6 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
               ),
               const SizedBox(height: 8),
             ],
-            const SizedBox(height: 20),
-            _SectionTitle(
-              title: strings.t('internalNotes'),
-              subtitle: strings.t('internalNotesHelp'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('report-internal-notes'),
-              controller: _internalNotesController,
-              minLines: 4,
-              maxLines: 7,
-              maxLength: 2000,
-              decoration: InputDecoration(
-                hintText: strings.t('internalNotesHint'),
-              ),
-            ),
             const SizedBox(height: 24),
             ElevatedButton(
               key: const Key('save-report-management'),

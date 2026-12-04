@@ -7,7 +7,6 @@ import '../../services/users/technician_repository.dart';
 import '../../widgets/auth/auth_scope.dart';
 import '../admin_dashboard.dart';
 import '../reporter_home.dart';
-import '../technician_dashboard.dart';
 import 'reset_password_screen.dart';
 import 'start_screen.dart';
 
@@ -119,11 +118,6 @@ class _ReportDashboardState extends State<_ReportDashboard> {
       UserRole.reporter => ReporterHomeScreen(
         reports: reports!,
         reportRepository: widget.reportRepository,
-        user: widget.user,
-        onLogout: widget.onLogout,
-      ),
-      UserRole.technician => TechnicianDashboardScreen(
-        reports: reports!,
         user: widget.user,
         onLogout: widget.onLogout,
       ),

@@ -1,6 +1,6 @@
 enum AccountType { student, staff }
 
-enum UserRole { reporter, technician, administrator }
+enum UserRole { reporter, administrator }
 
 class AppUser {
   const AppUser({
@@ -44,7 +44,6 @@ extension AccountTypeLabel on AccountType {
 extension UserRoleLabel on UserRole {
   String get label => switch (this) {
     UserRole.reporter => 'Reporter',
-    UserRole.technician => 'Technician',
     UserRole.administrator => 'Administrator',
   };
 }
