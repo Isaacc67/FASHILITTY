@@ -48,7 +48,10 @@ class _ReportEvidenceImageState extends State<ReportEvidenceImage> {
   Future<void> _load() async {
     final path = widget.evidencePath;
     if (path == null || path.isEmpty) {
-      if (mounted) setState(() => _bytes = null);
+      setState(() {
+        _bytes = null;
+        _loading = false;
+      });
       return;
     }
     setState(() {

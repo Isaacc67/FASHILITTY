@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/app_user.dart';
 import '../../models/maintenance_report.dart';
 import '../../services/reports/report_repository.dart';
+import '../../services/reports/report_draft_store.dart';
+import '../../services/reports/report_history_store.dart';
 import '../../services/users/technician_repository.dart';
 import '../../widgets/auth/auth_scope.dart';
 import '../admin_dashboard.dart';
@@ -14,11 +16,15 @@ class AuthGate extends StatelessWidget {
   const AuthGate({
     required this.reportRepository,
     required this.technicianRepository,
+    this.reportDraftStore,
+    this.reportHistoryStore,
     super.key,
   });
 
   final ReportRepository reportRepository;
   final TechnicianRepository technicianRepository;
+  final ReportDraftStore? reportDraftStore;
+  final ReportHistoryStore? reportHistoryStore;
 
   @override
   Widget build(BuildContext context) {
@@ -34,11 +40,13 @@ class AuthGate extends StatelessWidget {
     if (user == null) return const StartScreen();
 
     return _ReportDashboard(
-      key: ValueKey(user.id),
+      key: ValueKey((user.id, user.role)),
       user: user,
       onLogout: authRepository.signOut,
       reportRepository: reportRepository,
       technicianRepository: technicianRepository,
+      reportDraftStore: reportDraftStore,
+      reportHistoryStore: reportHistoryStore,
     );
   }
 }
@@ -49,6 +57,8 @@ class _ReportDashboard extends StatefulWidget {
     required this.onLogout,
     required this.reportRepository,
     required this.technicianRepository,
+    required this.reportDraftStore,
+    required this.reportHistoryStore,
     super.key,
   });
 
@@ -56,6 +66,8 @@ class _ReportDashboard extends StatefulWidget {
   final VoidCallback onLogout;
   final ReportRepository reportRepository;
   final TechnicianRepository technicianRepository;
+  final ReportDraftStore? reportDraftStore;
+  final ReportHistoryStore? reportHistoryStore;
 
   @override
   State<_ReportDashboard> createState() => _ReportDashboardState();
@@ -64,6 +76,11 @@ class _ReportDashboard extends StatefulWidget {
 class _ReportDashboardState extends State<_ReportDashboard> {
   List<MaintenanceReport>? _reports;
   String? _error;
+  bool _offline = false;
+  DateTime? _lastRefreshedAt;
+
+  ReportHistoryStore? get _historyStore =>
+      widget.user.role == UserRole.reporter ? widget.reportHistoryStore : null;
 
   @override
   void initState() {
@@ -73,10 +90,41 @@ class _ReportDashboardState extends State<_ReportDashboard> {
 
   Future<void> _loadReports() async {
     setState(() => _error = null);
+    final reporterId = widget.user.id;
     try {
       final reports = await widget.reportRepository.fetchReports(widget.user);
       if (!mounted) return;
-      setState(() => _reports = reports);
+      DateTime? lastRefreshedAt;
+      try {
+        lastRefreshedAt = await _historyStore?.replace(reporterId, reports);
+      } on Exception {
+        // Live results remain usable if the device cache is unavailable.
+      }
+      if (!mounted) return;
+      setState(() {
+        _reports = reports;
+        _offline = false;
+        _lastRefreshedAt = lastRefreshedAt;
+      });
+    } on ReportConnectionException catch (error) {
+      final historyStore = _historyStore;
+      if (!mounted) return;
+      if (historyStore == null) {
+        setState(() => _error = error.message);
+        return;
+      }
+      ReportHistorySnapshot cached;
+      try {
+        cached = await historyStore.load(reporterId);
+      } on Exception {
+        cached = const ReportHistorySnapshot([]);
+      }
+      if (!mounted) return;
+      setState(() {
+        _reports = cached.reports;
+        _offline = true;
+        _lastRefreshedAt = cached.lastRefreshedAt;
+      });
     } on ReportRepositoryException catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);
@@ -120,6 +168,10 @@ class _ReportDashboardState extends State<_ReportDashboard> {
         reportRepository: widget.reportRepository,
         user: widget.user,
         onLogout: widget.onLogout,
+        reportDraftStore: widget.reportDraftStore,
+        reportHistoryStore: _historyStore,
+        initiallyOffline: _offline,
+        initialHistoryRefresh: _lastRefreshedAt,
       ),
       UserRole.administrator => AdminDashboardScreen(
         reports: reports!,

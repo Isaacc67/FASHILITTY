@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../models/app_user.dart';
@@ -20,11 +22,18 @@ class SupabaseReportRepository implements ReportRepository {
   @override
   Future<List<MaintenanceReport>> fetchReports(AppUser user) async {
     try {
-      final rows = await _client
-          .from('reports')
-          .select(_reportSelect)
-          .order('created_at', ascending: false);
+      final query = _client.from('reports').select(_reportSelect);
+      final rows =
+          await (user.role == UserRole.reporter
+                  ? query.eq('reporter_id', user.id)
+                  : query)
+              .order('created_at', ascending: false)
+              .timeout(const Duration(seconds: 12));
       return rows.map(_mapReport).toList();
+    } on http.ClientException {
+      throw const ReportConnectionException();
+    } on TimeoutException {
+      throw const ReportConnectionException();
     } on supabase.PostgrestException catch (error) {
       throw ReportRepositoryException(error.message);
     }
@@ -70,8 +79,8 @@ class SupabaseReportRepository implements ReportRepository {
           .select(_reportSelect)
           .single();
       return _mapReport(row);
-    } on supabase.StorageException catch (error) {
-      throw ReportRepositoryException(error.message);
+    } on supabase.StorageException {
+      throw const ReportEvidenceUploadException();
     } on supabase.PostgrestException catch (error) {
       if (uploadedPath != null) {
         try {

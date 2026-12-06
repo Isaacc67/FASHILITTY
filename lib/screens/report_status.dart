@@ -13,12 +13,14 @@ class ReportStatusScreen extends StatefulWidget {
     required this.report,
     required this.reporter,
     required this.reportRepository,
+    this.offline = false,
     super.key,
   });
 
   final MaintenanceReport report;
   final AppUser reporter;
   final ReportRepository reportRepository;
+  final bool offline;
 
   @override
   State<ReportStatusScreen> createState() => _ReportStatusScreenState();
@@ -34,8 +36,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
   @override
   void initState() {
     super.initState();
-    _loadComments();
-    _loadEvents();
+    if (!widget.offline) {
+      _loadComments();
+      _loadEvents();
+    }
   }
 
   Future<void> _loadEvents() async {
@@ -49,7 +53,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
           ..clear()
           ..addAll(events);
       });
-    } on ReportRepositoryException {
+    } on Exception {
       // The current status still produces a useful timeline without history.
     }
   }
@@ -79,6 +83,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
       if (!mounted) return;
       setState(() => _commentsLoading = false);
       _showError(error.message);
+    } on Exception {
+      if (!mounted) return;
+      setState(() => _commentsLoading = false);
+      _showError(AppLocalizations.of(context).t('reportRefreshError'));
     }
   }
 
@@ -310,7 +318,11 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (report.evidencePath != null) ...[
+                  if (widget.offline) ...[
+                    const SizedBox(height: 12),
+                    Text(strings.t('reportDetailsOffline')),
+                  ],
+                  if (!widget.offline && report.evidencePath != null) ...[
                     const SizedBox(height: 16),
                     ReportEvidenceImage(
                       key: const Key('reporter-report-evidence'),
@@ -381,7 +393,9 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            if (_commentsLoading)
+            if (widget.offline)
+              Text(strings.t('reportCommentsOffline'))
+            else if (_commentsLoading)
               const LinearProgressIndicator()
             else if (_comments.isEmpty)
               Text(strings.t('noComments'))
@@ -401,42 +415,43 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                   ),
                 ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('reporter-comment-field'),
-                    controller: _commentController,
-                    maxLength: 1000,
-                    decoration: InputDecoration(
-                      hintText: strings.t('addComment'),
-                      counterText: '',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(99),
-                        borderSide: BorderSide.none,
+            if (!widget.offline)
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('reporter-comment-field'),
+                      controller: _commentController,
+                      maxLength: 1000,
+                      decoration: InputDecoration(
+                        hintText: strings.t('addComment'),
+                        counterText: '',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(99),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                IconButton.filled(
-                  key: const Key('reporter-send-comment'),
-                  onPressed: _postingComment ? null : _postComment,
-                  icon: _postingComment
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send_outlined),
-                  style: IconButton.styleFrom(
-                    backgroundColor: colors.secondary,
-                    foregroundColor: colors.onSecondary,
-                    minimumSize: const Size(46, 46),
-                    maximumSize: const Size(46, 46),
+                  const SizedBox(width: 10),
+                  IconButton.filled(
+                    key: const Key('reporter-send-comment'),
+                    onPressed: _postingComment ? null : _postComment,
+                    icon: _postingComment
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_outlined),
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.secondary,
+                      foregroundColor: colors.onSecondary,
+                      minimumSize: const Size(46, 46),
+                      maximumSize: const Size(46, 46),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),

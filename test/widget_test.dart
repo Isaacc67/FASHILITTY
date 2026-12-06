@@ -11,6 +11,8 @@ import 'package:tarcare/models/maintenance_report.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
 import 'package:tarcare/services/reports/in_memory_report_repository.dart';
+import 'package:tarcare/services/reports/report_draft_store.dart';
+import 'package:tarcare/services/reports/report_history_store.dart';
 import 'package:tarcare/services/reports/report_repository.dart';
 import 'package:tarcare/services/users/technician_repository.dart';
 import 'package:tarcare/settings/app_settings_controller.dart';
@@ -196,27 +198,259 @@ void main() {
 
     expect(find.text('Create Report'), findsOneWidget);
     expect(find.text('Tell us what needs attention.'), findsOneWidget);
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Projector not working');
-    await tester.enterText(fields.at(1), 'The projector does not turn on.');
+    final title = find.byKey(const Key('report-title'));
+    final description = find.byKey(const Key('report-description'));
+    final submit = find.widgetWithText(ElevatedButton, 'Submit Report');
+    await tester.enterText(title, 'AB');
+    await tester.enterText(description, '   ');
+    await _dragUntilFound(tester, submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter between 3 and 120 characters.'), findsOneWidget);
+    expect(find.text('Please describe the problem.'), findsOneWidget);
+    expect(find.text('Create Report'), findsOneWidget);
+    await tester.enterText(title, 'Projector not working');
+    await tester.enterText(description, 'The projector does not turn on.');
 
     final dropdowns = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(dropdowns.at(0));
     await tester.tap(dropdowns.at(0));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Block H · Room H206').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(dropdowns.at(1));
     await tester.tap(dropdowns.at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Electrical').last);
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Submit Report'));
+    await _dragUntilFound(tester, submit);
+    await tester.tap(submit);
     await tester.pumpAndSettle();
 
     expect(find.text('Projector not working'), findsOneWidget);
     expect(find.text('Report added.'), findsOneWidget);
+  });
+
+  testWidgets('reporter resumes and submits a saved draft', (tester) async {
+    final drafts = _TestReportDraftStore();
+    final auth = _TestAuthRepository();
+    final user = await auth.signIn(
+      institutionalId: '2414248',
+      password: 'test-password',
+    );
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportDraftStore: drafts),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> openForm() async {
+      await tester.tap(find.text('New Report'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapFormButton(String label) async {
+      final button = find.text(label);
+      await _dragUntilFound(tester, button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await openForm();
+    final title = find.byKey(const Key('report-title'));
+    final locationDetails = find.byKey(const Key('report-location-details'));
+    await tester.enterText(title, 'Leaking classroom tap');
+    await tester.enterText(locationDetails, 'Beside the rear entrance');
+    await tester.enterText(
+      find.byKey(const Key('report-description')),
+      'Water pools under the sink.',
+    );
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(dropdowns.at(0));
+    await tester.tap(dropdowns.at(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block H · Room H206').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(dropdowns.at(1));
+    await tester.tap(dropdowns.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plumbing').last);
+    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved changes'), findsOneWidget);
+    await tester.tap(find.text('Keep Editing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leaking classroom tap'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Draft and Leave'));
+    await tester.pumpAndSettle();
+    expect((await drafts.load(user.id))?.title, 'Leaking classroom tap');
+    expect(
+      (await drafts.load(user.id))?.locationDetails,
+      'Beside the rear entrance',
+    );
+
+    expect(find.text('Leaking classroom tap'), findsNothing);
+    await openForm();
+    expect(find.text('Draft restored from this device.'), findsOneWidget);
+    expect(find.text('Water pools under the sink.'), findsOneWidget);
+    await tester.enterText(title, 'Unsaved replacement title');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard Changes'));
+    await tester.pumpAndSettle();
+    await openForm();
+    expect(find.text('Leaking classroom tap'), findsOneWidget);
+    await tapFormButton('Submit Report');
+    expect(find.text('Create Report'), findsNothing);
+    expect(find.text('Leaking classroom tap'), findsOneWidget);
+    expect(await drafts.load(user.id), isNull);
+    expect(
+      find.text('Block H · Room H206 — Beside the rear entrance'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('reporter opens saved report history and retries online', (
+    tester,
+  ) async {
+    final auth = _TestAuthRepository();
+    final reporter = await auth.signIn(
+      institutionalId: '2414248',
+      password: 'test-password',
+    );
+    final report = MaintenanceReport(
+      id: 'TC-1010',
+      databaseId: 'report-1010',
+      reporterId: reporter.id,
+      title: 'Library light',
+      location: 'Library',
+      category: 'Electrical',
+      description: 'The light above the entrance is flickering.',
+      status: 'Submitted',
+    );
+    final history = _TestReportHistoryStore();
+    await history.replace(reporter.id, [report]);
+    await history.save(
+      'another-reporter',
+      MaintenanceReport(
+        id: 'TC-1011',
+        databaseId: 'report-1011',
+        reporterId: 'another-reporter',
+        title: 'Someone else’s report',
+        location: 'Library',
+        category: 'Electrical',
+        description: 'This report should never be displayed here.',
+      ),
+    );
+    final repository = _ReconnectableReportRepository([
+      report.copy()..status = 'Under Review',
+    ]);
+    await tester.pumpWidget(
+      _testApp(
+        authRepository: auth,
+        reportRepository: repository,
+        reportHistoryStore: history,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final offlineMessage = find.text(
+      'Connection unavailable. Showing the last reports saved on this device.',
+    );
+    expect(offlineMessage, findsOneWidget);
+    expect(find.textContaining('Last refreshed:'), findsOneWidget);
+    expect(find.text('Library light'), findsOneWidget);
+    expect(find.text('Someone else’s report'), findsNothing);
+    await tester.tap(find.text('Library light'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The light above the entrance is flickering.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('reporter-comment-field')), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    repository.online = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(offlineMessage, findsNothing);
+    expect(
+      (await history.load(reporter.id)).reports.single.status,
+      'Under Review',
+    );
+    expect(
+      (await history.load('another-reporter')).reports.single.id,
+      'TC-1011',
+    );
+    expect(find.textContaining('Last refreshed:'), findsNothing);
+    repository.online = false;
+    final refresh = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator).first,
+    );
+    await refresh.onRefresh();
+    await tester.pumpAndSettle();
+    expect(offlineMessage, findsOneWidget);
+    expect(find.textContaining('Last refreshed:'), findsOneWidget);
+  });
+
+  testWidgets('reporter filters open, resolved, and rejected reports', (
+    tester,
+  ) async {
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: '2414248', password: 'test-password');
+    final reports = [
+      for (final (index, status) in [
+        'Submitted',
+        'Under Review',
+        'In Progress',
+        'Resolved',
+        'Rejected',
+      ].indexed)
+        MaintenanceReport(
+          id: 'TC-${index + 1020}',
+          title: 'Example $status report',
+          location: 'Library',
+          category: 'Electrical',
+          description: 'Test report for the history filters.',
+          status: status,
+        ),
+    ];
+    await tester.pumpWidget(
+      _testApp(
+        authRepository: auth,
+        reportRepository: InMemoryReportRepository(reports),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> checkFilter(String label, List<String> expected) async {
+      final chip = find.widgetWithText(ChoiceChip, label);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      for (final report in reports) {
+        final card = find.byKey(Key('reporter-report-card-${report.id}'));
+        if (expected.contains(report.status)) {
+          await tester.scrollUntilVisible(
+            card,
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(card, findsOneWidget);
+          await tester.ensureVisible(chip);
+          await tester.pumpAndSettle();
+        } else {
+          expect(card, findsNothing);
+        }
+      }
+    }
+
+    await checkFilter('Open', ['Submitted', 'Under Review', 'In Progress']);
+    await checkFilter('Rejected', ['Rejected']);
+    await checkFilter('Resolved', ['Resolved']);
   });
 
   testWidgets('reporter can view and add report comments', (tester) async {
@@ -1010,12 +1244,16 @@ FashilittyApp _testApp({
   AppSettingsController? settingsController,
   ReportRepository? reportRepository,
   TechnicianRepository? technicianRepository,
+  ReportDraftStore? reportDraftStore,
+  ReportHistoryStore? reportHistoryStore,
 }) {
   return FashilittyApp(
     authRepository: authRepository ?? _TestAuthRepository(),
     technicianRepository: technicianRepository ?? _TestTechnicianRepository(),
     reportRepository: reportRepository,
     settingsController: settingsController,
+    reportDraftStore: reportDraftStore,
+    reportHistoryStore: reportHistoryStore,
   );
 }
 
@@ -1077,6 +1315,61 @@ Future<void> _openAndFillRegistration(
   await tester.ensureVisible(
     find.widgetWithText(ElevatedButton, 'Create account'),
   );
+}
+
+class _ReconnectableReportRepository extends InMemoryReportRepository {
+  _ReconnectableReportRepository(super.reports);
+
+  bool online = false;
+
+  @override
+  Future<List<MaintenanceReport>> fetchReports(AppUser user) async {
+    if (!online) throw const ReportConnectionException();
+    return super.fetchReports(user);
+  }
+}
+
+class _TestReportHistoryStore implements ReportHistoryStore {
+  final _reports = <String, List<MaintenanceReport>>{};
+  final _refreshTimes = <String, DateTime>{};
+
+  @override
+  Future<ReportHistorySnapshot> load(String reporterId) async =>
+      ReportHistorySnapshot(
+        _reports[reporterId]?.map((report) => report.copy()).toList() ?? [],
+        lastRefreshedAt: _refreshTimes[reporterId],
+      );
+
+  @override
+  Future<DateTime> replace(
+    String reporterId,
+    List<MaintenanceReport> reports,
+  ) async {
+    _reports[reporterId] = reports.map((report) => report.copy()).toList();
+    return _refreshTimes[reporterId] = DateTime(2026, 12, 7, 14, 30);
+  }
+
+  @override
+  Future<void> save(String reporterId, MaintenanceReport report) async {
+    (_reports[reporterId] ??= []).add(report.copy());
+  }
+}
+
+class _TestReportDraftStore implements ReportDraftStore {
+  final _drafts = <String, ReportDraft>{};
+
+  @override
+  Future<ReportDraft?> load(String reporterId) async => _drafts[reporterId];
+
+  @override
+  Future<void> save(String reporterId, ReportDraft draft) async {
+    _drafts[reporterId] = draft;
+  }
+
+  @override
+  Future<void> delete(String reporterId) async {
+    _drafts.remove(reporterId);
+  }
 }
 
 class _TestAuthRepository extends AuthRepository {

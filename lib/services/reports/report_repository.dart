@@ -56,3 +56,12 @@ class ReportRepositoryException implements Exception {
   @override
   String toString() => message;
 }
+
+class ReportConnectionException extends ReportRepositoryException {
+  const ReportConnectionException()
+    : super('Could not connect. Check your connection and try again.');
+}
+
+class ReportEvidenceUploadException extends ReportRepositoryException {
+  const ReportEvidenceUploadException() : super('Could not upload the photo.');
+}

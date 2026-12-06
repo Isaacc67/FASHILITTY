@@ -62,6 +62,12 @@ class _InboxScreenState extends State<InboxScreen> {
         _loading = false;
         _error = error.message;
       });
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = AppLocalizations.of(context).t('reportConnectionError');
+      });
     }
   }
 

@@ -4,6 +4,8 @@ import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/maintenance_report.dart';
 import '../services/reports/report_repository.dart';
+import '../services/reports/report_draft_store.dart';
+import '../services/reports/report_history_store.dart';
 import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/reports/report_evidence_image.dart';
@@ -18,6 +20,10 @@ class ReporterHomeScreen extends StatefulWidget {
     required this.reportRepository,
     required this.user,
     required this.onLogout,
+    this.reportDraftStore,
+    this.reportHistoryStore,
+    this.initiallyOffline = false,
+    this.initialHistoryRefresh,
     super.key,
   });
 
@@ -25,6 +31,10 @@ class ReporterHomeScreen extends StatefulWidget {
   final ReportRepository reportRepository;
   final AppUser user;
   final VoidCallback onLogout;
+  final ReportDraftStore? reportDraftStore;
+  final ReportHistoryStore? reportHistoryStore;
+  final bool initiallyOffline;
+  final DateTime? initialHistoryRefresh;
 
   @override
   State<ReporterHomeScreen> createState() => _ReporterHomeScreenState();
@@ -35,6 +45,10 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
   int _selectedTab = 0;
   int _unreadCount = 0;
   int _inboxVersion = 0;
+  bool _isRefreshing = false;
+  int _reportsVersion = 0;
+  late bool _offline = widget.initiallyOffline;
+  late DateTime? _lastRefreshedAt = widget.initialHistoryRefresh;
 
   @override
   void initState() {
@@ -52,7 +66,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
           _unreadCount = notifications.where((item) => !item.isRead).length;
         });
       }
-    } on ReportRepositoryException {
+    } on Exception {
       // The reports dashboard remains usable if notification loading fails.
     }
   }
@@ -64,11 +78,22 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
         builder: (context) => CreateReportScreen(
           reporter: widget.user,
           reportRepository: widget.reportRepository,
+          draftStore: widget.reportDraftStore,
         ),
       ),
     );
     if (report == null || !mounted) return;
-    setState(() => widget.reports.insert(0, report));
+    setState(() {
+      _reportsVersion++;
+      widget.reports.removeWhere((item) => item.id == report.id);
+      widget.reports.insert(0, report);
+    });
+    try {
+      await widget.reportHistoryStore?.save(widget.user.id, report);
+    } on Exception {
+      // The cloud submission is already confirmed.
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(AppLocalizations.of(context).t('reportAdded'))),
     );
@@ -82,23 +107,50 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
           report: report,
           reporter: widget.user,
           reportRepository: widget.reportRepository,
+          offline: _offline,
         ),
       ),
     );
     if (!mounted) return;
+    await _refreshReports();
+  }
+
+  Future<void> _refreshReports() async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+    final version = _reportsVersion;
     try {
       final refreshed = await widget.reportRepository.fetchReports(widget.user);
-      if (!mounted) return;
+      if (!mounted || version != _reportsVersion) return;
       setState(() {
+        _offline = false;
         widget.reports
           ..clear()
           ..addAll(refreshed);
       });
-    } on ReportRepositoryException catch (error) {
+      try {
+        final refreshedAt = await widget.reportHistoryStore?.replace(
+          widget.user.id,
+          refreshed,
+        );
+        if (mounted && refreshedAt != null) {
+          setState(() => _lastRefreshedAt = refreshedAt);
+        }
+      } on Exception {
+        // Keep the fresh results visible if the device cache is unavailable.
+      }
+    } on ReportConnectionException {
+      if (mounted) setState(() => _offline = true);
+    } catch (_) {
       if (!mounted) return;
+      final strings = AppLocalizations.of(context);
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error.message)));
+        ..showSnackBar(
+          SnackBar(content: Text(strings.t('reportRefreshError'))),
+        );
+    } finally {
+      _isRefreshing = false;
     }
   }
 
@@ -118,11 +170,13 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
+    final lastRefresh = _lastRefreshedAt?.toLocal();
+    final materialStrings = MaterialLocalizations.of(context);
     final displayedReports = widget.reports.where((report) {
       return switch (_filter) {
-        'In Progress' =>
-          report.status != 'Resolved' && report.status != 'Rejected',
+        'Open' => report.status != 'Resolved' && report.status != 'Rejected',
         'Resolved' => report.status == 'Resolved',
+        'Rejected' => report.status == 'Rejected',
         _ => true,
       };
     }).toList();
@@ -141,69 +195,104 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
             bottom: false,
             child: Stack(
               children: [
-                ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    FloatingDashboardTopBar.height + 12,
-                    20,
-                    120,
-                  ),
-                  children: [
-                    Text(
-                      strings.t('myReports'),
-                      style: Theme.of(context).textTheme.displaySmall,
+                RefreshIndicator(
+                  onRefresh: _refreshReports,
+                  displacement: FloatingDashboardTopBar.height + 16,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(
+                      20,
+                      FloatingDashboardTopBar.height + 12,
+                      20,
+                      120,
                     ),
-                    const SizedBox(height: 24),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final filter in const [
-                          'All',
-                          'In Progress',
-                          'Resolved',
-                        ])
-                          ChoiceChip(
-                            label: Text(strings.dataLabel(filter)),
-                            selected: _filter == filter,
-                            showCheckmark: false,
-                            onSelected: (_) => setState(() => _filter = filter),
-                            labelStyle: TextStyle(
-                              color: colors.onPrimaryContainer,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            selectedColor: colors.secondary,
-                            backgroundColor: colors.primaryContainer,
-                            side: BorderSide.none,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
-                            ),
+                    children: [
+                      Text(
+                        strings.t('myReports'),
+                        style: Theme.of(context).textTheme.displaySmall,
+                      ),
+                      const SizedBox(height: 24),
+                      if (_offline) ...[
+                        Text(strings.t('reportHistoryOffline')),
+                        if (lastRefresh != null)
+                          Text(
+                            strings.t('reportHistoryLastRefresh', {
+                              'date': materialStrings.formatMediumDate(
+                                lastRefresh,
+                              ),
+                              'time': materialStrings.formatTimeOfDay(
+                                TimeOfDay.fromDateTime(lastRefresh),
+                                alwaysUse24HourFormat:
+                                    MediaQuery.alwaysUse24HourFormatOf(context),
+                              ),
+                            }),
                           ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: _refreshReports,
+                            child: Text(strings.t('retry')),
+                          ),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 18),
-                    if (displayedReports.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Text(
-                          strings.t('noReportsFilter'),
-                          textAlign: TextAlign.center,
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final filter in const [
+                            'All',
+                            'Open',
+                            'Resolved',
+                            'Rejected',
+                          ])
+                            ChoiceChip(
+                              label: Text(strings.dataLabel(filter)),
+                              selected: _filter == filter,
+                              showCheckmark: false,
+                              onSelected: (_) =>
+                                  setState(() => _filter = filter),
+                              labelStyle: TextStyle(
+                                color: colors.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              selectedColor: colors.secondary,
+                              backgroundColor: colors.primaryContainer,
+                              side: BorderSide.none,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                            ),
+                        ],
                       ),
-                    for (final report in displayedReports) ...[
-                      _ReportCard(
-                        report: report,
-                        reportRepository: widget.reportRepository,
-                        onTap: () => _openReport(report),
-                      ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 18),
+                      if (displayedReports.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Text(
+                            strings.t(
+                              _offline && widget.reports.isEmpty
+                                  ? 'noCachedReports'
+                                  : 'noReportsFilter',
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      for (final report in displayedReports) ...[
+                        _ReportCard(
+                          report: report,
+                          reportRepository: widget.reportRepository,
+                          offline: _offline,
+                          onTap: () => _openReport(report),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
                 FloatingDashboardTopBar(
                   child: Row(
@@ -273,11 +362,13 @@ class _ReportCard extends StatelessWidget {
     required this.report,
     required this.reportRepository,
     required this.onTap,
+    required this.offline,
   });
 
   final MaintenanceReport report;
   final ReportRepository reportRepository;
   final VoidCallback onTap;
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
@@ -313,7 +404,7 @@ class _ReportCard extends StatelessWidget {
                   children: [
                     ReportEvidenceImage(
                       key: Key('reporter-report-thumbnail-${report.id}'),
-                      evidencePath: report.evidencePath,
+                      evidencePath: offline ? null : report.evidencePath,
                       reportRepository: reportRepository,
                       width: 47.6,
                       height: 47.6,

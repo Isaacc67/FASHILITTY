@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_config.dart';
@@ -8,6 +9,8 @@ import 'screens/auth/auth_gate.dart';
 import 'services/auth/auth_repository.dart';
 import 'services/auth/supabase_auth_repository.dart';
 import 'services/reports/in_memory_report_repository.dart';
+import 'services/reports/report_draft_store.dart';
+import 'services/reports/report_history_store.dart';
 import 'services/reports/report_repository.dart';
 import 'services/reports/supabase_report_repository.dart';
 import 'services/users/supabase_technician_repository.dart';
@@ -37,12 +40,19 @@ Future<void> main() async {
   final settingsController = AppSettingsController();
   await Future.wait([supabaseInitialization, settingsController.load()]);
 
+  final supportsSqlite =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
   runApp(
     FashilittyApp(
       authRepository: authRepository,
       reportRepository: SupabaseReportRepository(client),
       technicianRepository: SupabaseTechnicianRepository(client),
       settingsController: settingsController,
+      reportDraftStore: supportsSqlite ? SqliteReportDraftStore() : null,
+      reportHistoryStore: supportsSqlite ? SqliteReportHistoryStore() : null,
     ),
   );
 }
@@ -53,6 +63,8 @@ class FashilittyApp extends StatelessWidget {
     required this.technicianRepository,
     ReportRepository? reportRepository,
     AppSettingsController? settingsController,
+    this.reportDraftStore,
+    this.reportHistoryStore,
     super.key,
   }) : reportRepository =
            reportRepository ?? InMemoryReportRepository(sampleReports),
@@ -62,6 +74,8 @@ class FashilittyApp extends StatelessWidget {
   final TechnicianRepository technicianRepository;
   final ReportRepository reportRepository;
   final AppSettingsController settingsController;
+  final ReportDraftStore? reportDraftStore;
+  final ReportHistoryStore? reportHistoryStore;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +100,8 @@ class FashilittyApp extends StatelessWidget {
             home: AuthGate(
               reportRepository: reportRepository,
               technicianRepository: technicianRepository,
+              reportDraftStore: reportDraftStore,
+              reportHistoryStore: reportHistoryStore,
             ),
           ),
         ),
