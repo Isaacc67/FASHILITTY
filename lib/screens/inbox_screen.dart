@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../services/reports/report_repository.dart';
+import '../widgets/navigation/floating_dashboard_chrome.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen({
@@ -27,6 +28,7 @@ class _InboxScreenState extends State<InboxScreen> {
   final List<AppNotification> _notifications = [];
   bool _loading = true;
   bool _unreadOnly = false;
+  AppNotification? _selectedNotification;
   String? _error;
 
   int get _unreadCount =>
@@ -91,6 +93,15 @@ class _InboxScreenState extends State<InboxScreen> {
     }
   }
 
+  Future<void> _openNotification(AppNotification notification) async {
+    await _markRead(notification);
+    if (!mounted) return;
+    final current = _notifications.where((item) => item.id == notification.id);
+    setState(() {
+      _selectedNotification = current.isEmpty ? notification : current.first;
+    });
+  }
+
   void _showError(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -101,7 +112,17 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
+    final selectedNotification = _selectedNotification;
+    if (selectedNotification != null) {
+      final detail = _NotificationDetail(
+        notification: selectedNotification,
+        embedded: widget.embedded,
+        onBack: () => setState(() => _selectedNotification = null),
+      );
+      return widget.embedded ? detail : Scaffold(body: detail);
+    }
     final content = SafeArea(
+      bottom: !widget.embedded,
       child: RefreshIndicator(
         onRefresh: _loadNotifications,
         child: ListView(
@@ -111,7 +132,9 @@ class _InboxScreenState extends State<InboxScreen> {
             20,
             widget.embedded ? 28 : 16,
             20,
-            widget.embedded ? 118 : 32,
+            widget.embedded
+                ? FloatingBottomBarFrame.bodyBottomPadding(context)
+                : 32,
           ),
           children: [
             if (!widget.embedded) ...[
@@ -185,7 +208,7 @@ class _InboxScreenState extends State<InboxScreen> {
               for (final notification in _displayedNotifications) ...[
                 _NotificationCard(
                   notification: notification,
-                  onTap: () => _markRead(notification),
+                  onTap: () => _openNotification(notification),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -239,36 +262,17 @@ class _NotificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    final report = notification.reportNumber ?? notification.reportTitle ?? '';
-    final status = notification.status == null
-        ? ''
-        : strings.dataLabel(notification.status!);
-    final actor = notification.actorName ?? 'FASHILITTY';
-    final titleKey = switch (notification.type) {
-      'new_report' => 'newReportNotification',
-      'new_comment' => 'newCommentNotification',
-      'report_escalated' => 'reportEscalatedNotification',
-      _ => 'reportUpdatedNotification',
-    };
-    final bodyKey = switch (notification.type) {
-      'new_report' => 'newReportNotificationBody',
-      'new_comment' => 'newCommentNotificationBody',
-      'report_escalated' => 'reportEscalatedNotificationBody',
-      _ => 'reportUpdatedNotificationBody',
-    };
-    final isAlert = notification.type == 'report_escalated';
-    final icon = switch (notification.type) {
-      'new_report' => Icons.assignment_add,
-      'new_comment' => Icons.chat_bubble_outline_rounded,
-      'report_escalated' => Icons.priority_high_rounded,
-      _ => Icons.update_rounded,
-    };
+    final presentation = _notificationPresentation(notification, strings);
+    final preview =
+        notification.reportTitle ??
+        notification.reportNumber ??
+        presentation.body;
 
     return Material(
       key: Key('inbox-notification-${notification.id}'),
       color: notification.isRead
           ? colors.surfaceContainerLow
-          : isAlert
+          : presentation.isAlert
           ? colors.errorContainer.withValues(alpha: 0.55)
           : colors.primaryContainer.withValues(alpha: 0.7),
       borderRadius: BorderRadius.circular(24),
@@ -276,90 +280,321 @@ class _NotificationCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(24),
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isAlert ? colors.error : colors.surface,
+                  color: presentation.isAlert ? colors.error : colors.surface,
                 ),
                 child: Icon(
-                  icon,
-                  color: isAlert ? colors.onError : colors.primary,
+                  presentation.icon,
+                  size: 21,
+                  color: presentation.isAlert ? colors.onError : colors.primary,
                 ),
               ),
-              const SizedBox(width: 13),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            strings.t(titleKey),
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        if (!notification.isRead)
-                          Container(
-                            width: 9,
-                            height: 9,
-                            decoration: BoxDecoration(
-                              color: isAlert ? colors.error : colors.primary,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
+                    Text(
+                      presentation.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      strings.t(bodyKey, {
-                        'report': report,
-                        'status': status,
-                        'actor': actor,
-                      }),
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                    ),
-                    if (notification.reportTitle != null) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        notification.reportTitle!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Text(
-                      _formatDate(notification.createdAt),
+                      _formatNotificationDate(notification.createdAt),
                       style: TextStyle(
                         color: colors.onSurfaceVariant,
-                        fontSize: 12,
+                        fontSize: 11,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              if (!notification.isRead)
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: presentation.isAlert ? colors.error : colors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  String _formatDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '$day/$month/${date.year} · $hour:$minute';
+class _NotificationDetail extends StatelessWidget {
+  const _NotificationDetail({
+    required this.notification,
+    required this.embedded,
+    required this.onBack,
+  });
+
+  final AppNotification notification;
+  final bool embedded;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final presentation = _notificationPresentation(notification, strings);
+    return SafeArea(
+      bottom: !embedded,
+      child: ListView(
+        key: const Key('notification-detail'),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          embedded ? FloatingBottomBarFrame.bodyBottomPadding(context) : 32,
+        ),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              key: const Key('notification-detail-back'),
+              onPressed: onBack,
+              tooltip: strings.back,
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+              padding: const EdgeInsets.all(12),
+              style: IconButton.styleFrom(
+                side: BorderSide(color: colors.outline, width: 1.2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            strings.t('notificationDetails'),
+            style: Theme.of(context).textTheme.displaySmall,
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: presentation.isAlert
+                  ? colors.errorContainer.withValues(alpha: 0.55)
+                  : colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: presentation.isAlert
+                        ? colors.error
+                        : colors.primaryContainer,
+                  ),
+                  child: Icon(
+                    presentation.icon,
+                    color: presentation.isAlert
+                        ? colors.onError
+                        : colors.primary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  presentation.title,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  presentation.body,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 16,
+                    height: 1.4,
+                  ),
+                ),
+                if (notification.type == 'new_comment' &&
+                    notification.commentBody?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: 18),
+                  Text(
+                    strings.t('comment'),
+                    style: TextStyle(
+                      color: colors.primary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    key: const Key('notification-comment-body'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: Text(
+                      notification.commentBody!.trim(),
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 15,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                Divider(color: colors.outlineVariant),
+                if (notification.reportNumber != null)
+                  _NotificationDetailRow(
+                    label: strings.t('report'),
+                    value: notification.reportNumber!,
+                  ),
+                if (notification.reportTitle != null)
+                  _NotificationDetailRow(
+                    label: strings.t('problemTitle'),
+                    value: notification.reportTitle!,
+                  ),
+                if (notification.status != null)
+                  _NotificationDetailRow(
+                    label: strings.t('status'),
+                    value: strings.dataLabel(notification.status!),
+                  ),
+                if (notification.actorName != null)
+                  _NotificationDetailRow(
+                    label: strings.t('from'),
+                    value: notification.actorName!,
+                  ),
+                _NotificationDetailRow(
+                  label: strings.t('received'),
+                  value: _formatNotificationDate(notification.createdAt),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
+}
+
+class _NotificationDetailRow extends StatelessWidget {
+  const _NotificationDetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: colors.primary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(value, style: TextStyle(color: colors.onSurface)),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationPresentation {
+  const _NotificationPresentation({
+    required this.title,
+    required this.body,
+    required this.icon,
+    required this.isAlert,
+  });
+
+  final String title;
+  final String body;
+  final IconData icon;
+  final bool isAlert;
+}
+
+_NotificationPresentation _notificationPresentation(
+  AppNotification notification,
+  AppLocalizations strings,
+) {
+  final report = notification.reportNumber ?? notification.reportTitle ?? '';
+  final status = notification.status == null
+      ? ''
+      : strings.dataLabel(notification.status!);
+  final actor = notification.actorName ?? 'FASHILITTY';
+  final titleKey = switch (notification.type) {
+    'new_report' => 'newReportNotification',
+    'new_comment' => 'newCommentNotification',
+    'report_escalated' => 'reportEscalatedNotification',
+    _ => 'reportUpdatedNotification',
+  };
+  final bodyKey = switch (notification.type) {
+    'new_report' => 'newReportNotificationBody',
+    'new_comment' => 'newCommentNotificationBody',
+    'report_escalated' => 'reportEscalatedNotificationBody',
+    _ => 'reportUpdatedNotificationBody',
+  };
+  final icon = switch (notification.type) {
+    'new_report' => Icons.assignment_add,
+    'new_comment' => Icons.chat_bubble_outline_rounded,
+    'report_escalated' => Icons.priority_high_rounded,
+    _ => Icons.update_rounded,
+  };
+  return _NotificationPresentation(
+    title: strings.t(titleKey),
+    body: strings.t(bodyKey, {
+      'report': report,
+      'status': status,
+      'actor': actor,
+    }),
+    icon: icon,
+    isAlert: notification.type == 'report_escalated',
+  );
+}
+
+String _formatNotificationDate(DateTime date) {
+  final day = date.day.toString().padLeft(2, '0');
+  final month = date.month.toString().padLeft(2, '0');
+  final hour = date.hour.toString().padLeft(2, '0');
+  final minute = date.minute.toString().padLeft(2, '0');
+  return '$day/$month/${date.year} · $hour:$minute';
 }

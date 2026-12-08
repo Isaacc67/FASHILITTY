@@ -336,9 +336,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      extendBody: true,
-      bottomNavigationBar: _AdminNavigation(
+    return FloatingNavigationShell(
+      navigationBar: _AdminNavigation(
         selectedIndex: _selectedTab,
         unreadCount: _unreadCount,
         onSelected: _selectTab,
@@ -371,6 +370,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             reportRepository: widget.reportRepository,
             unreadCount: _unreadCount,
             embedded: true,
+            onOpenInbox: () => _selectTab(2),
             onUnreadChanged: (count) {
               if (mounted && count != _unreadCount) {
                 setState(() => _unreadCount = count);
@@ -406,11 +406,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       child: Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               20,
               FloatingDashboardTopBar.height + 12,
               20,
-              120,
+              FloatingBottomBarFrame.bodyBottomPadding(context),
             ),
             children: [
               Text(
@@ -897,6 +897,7 @@ class _AdminNavigation extends StatelessWidget {
               children: [
                 Expanded(
                   child: _AdminNavItem(
+                    key: const Key('admin-bottom-nav-dashboard'),
                     icon: Icons.home_outlined,
                     label: strings.t('dashboard'),
                     onTap: () => onSelected(0),
@@ -904,6 +905,7 @@ class _AdminNavigation extends StatelessWidget {
                 ),
                 Expanded(
                   child: _AdminNavItem(
+                    key: const Key('admin-bottom-nav-technicians'),
                     icon: Icons.groups_outlined,
                     label: strings.t('technicians'),
                     onTap: () => onSelected(1),
@@ -911,6 +913,7 @@ class _AdminNavigation extends StatelessWidget {
                 ),
                 Expanded(
                   child: _AdminNavItem(
+                    key: const Key('admin-bottom-nav-inbox'),
                     icon: Icons.notifications_none_rounded,
                     label: strings.t('inbox'),
                     badgeCount: unreadCount,
@@ -919,6 +922,7 @@ class _AdminNavigation extends StatelessWidget {
                 ),
                 Expanded(
                   child: _AdminNavItem(
+                    key: const Key('admin-bottom-nav-profile'),
                     icon: Icons.person_outline_rounded,
                     label: strings.t('profile'),
                     onTap: () => onSelected(3),
@@ -938,6 +942,7 @@ class _AdminNavItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    super.key,
     this.badgeCount = 0,
   });
 

@@ -2,6 +2,31 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+class FloatingNavigationShell extends StatelessWidget {
+  const FloatingNavigationShell({
+    required this.body,
+    required this.navigationBar,
+    super.key,
+  });
+
+  final Widget body;
+  final Widget navigationBar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      extendBody: true,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          body,
+          Positioned(left: 0, right: 0, bottom: 0, child: navigationBar),
+        ],
+      ),
+    );
+  }
+}
+
 class FloatingDashboardTopBar extends StatelessWidget {
   const FloatingDashboardTopBar({required this.child, super.key});
 
@@ -53,6 +78,13 @@ class FloatingDashboardTopBar extends StatelessWidget {
 class FloatingBottomBarFrame extends StatelessWidget {
   const FloatingBottomBarFrame({required this.child, super.key});
 
+  static const double height = 96;
+  static const double contentClearance = 120;
+
+  static double bodyBottomPadding(BuildContext context) {
+    return contentClearance + MediaQuery.paddingOf(context).bottom;
+  }
+
   final Widget child;
 
   @override
@@ -62,26 +94,10 @@ class FloatingBottomBarFrame extends StatelessWidget {
       top: false,
       child: SizedBox(
         key: const Key('floating-dashboard-bottom-bar'),
-        height: 96,
+        height: height,
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        colors.surface.withValues(alpha: 0),
-                        colors.surface.withValues(alpha: 0.16),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
             Positioned(
               left: 20,
               right: 20,
@@ -93,10 +109,10 @@ class FloatingBottomBarFrame extends StatelessWidget {
                   filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: colors.surface.withValues(alpha: 0.7),
+                      color: colors.surface.withValues(alpha: 0.56),
                       borderRadius: BorderRadius.circular(38),
                       border: Border.all(
-                        color: colors.outline.withValues(alpha: 0.72),
+                        color: colors.outline.withValues(alpha: 0.45),
                         width: 1.1,
                       ),
                     ),

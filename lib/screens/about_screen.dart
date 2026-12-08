@@ -112,6 +112,41 @@ class AboutScreen extends StatelessWidget {
               title: strings.t('aboutCoordinateTitle'),
               detail: strings.t('aboutCoordinateDetail'),
             ),
+            const SizedBox(height: 12),
+            _AboutFeature(
+              icon: Icons.shield_outlined,
+              title: strings.t('aboutSafetyTitle'),
+              detail: strings.t('aboutSafetyDetail'),
+            ),
+            const SizedBox(height: 28),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    strings.t('aboutProcessTitle'),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    strings.t('aboutProcessDetail'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 28),
             Text(
               strings.t('aboutFooter'),

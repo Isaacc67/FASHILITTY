@@ -162,10 +162,10 @@ void main() {
 
     expect(find.text('Test Student'), findsOneWidget);
     expect(find.text('Student account'), findsOneWidget);
+    await _dragUntilFound(tester, find.text('About FASHILITTY'));
     expect(find.text('About FASHILITTY'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Log out'));
-    await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('Log out'));
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
@@ -633,7 +633,83 @@ void main() {
     expect(profileLeft, greaterThan(movingLeft));
     expect(find.text('Edit Profile'), findsOneWidget);
     expect(find.byKey(const Key('bottom-nav-reports')), findsOneWidget);
+    expect(find.byKey(const Key('bottom-nav-inbox')), findsOneWidget);
+    expect(find.byKey(const Key('bottom-nav-rewards')), findsOneWidget);
     expect(find.byKey(const Key('bottom-nav-profile')), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(
+      tester.getBottomRight(find.byType(ListView).last).dy,
+      greaterThan(
+        tester
+            .getTopLeft(find.byKey(const Key('floating-dashboard-bottom-bar')))
+            .dy,
+      ),
+    );
+  });
+
+  testWidgets('reporter can open points badges frames and leaderboard', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.byKey(const Key('bottom-nav-profile')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profile-rewards-card')), findsOneWidget);
+    expect(find.text('280 pts'), findsOneWidget);
+    expect(find.text('Campus Helper'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('profile-rewards-card')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Points and achievements'), findsOneWidget);
+    expect(
+      find.byKey(const Key('floating-dashboard-bottom-bar')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('bottom-nav-rewards')), findsOneWidget);
+    expect(find.byKey(const Key('rewards-back-button')), findsNothing);
+    expect(find.byKey(const Key('reward-total-points')), findsOneWidget);
+    expect(find.text('280'), findsOneWidget);
+    expect(find.byKey(const Key('leaderboard-participation')), findsNothing);
+
+    await _dragUntilFound(tester, find.byKey(const Key('monthly-leaderboard')));
+    expect(find.byKey(const Key('leaderboard-avatar-1')), findsOneWidget);
+    expect(find.byKey(const Key('leaderboard-avatar-3')), findsOneWidget);
+
+    await _dragUntilFound(tester, find.byKey(const Key('reward-frames-link')));
+    await tester.tap(find.byKey(const Key('reward-frames-link')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reward-frames-list')), findsOneWidget);
+    expect(find.byKey(const Key('reward-frame-helper')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reward-frames-back-button')));
+    await tester.pumpAndSettle();
+
+    await _dragUntilFound(tester, find.byKey(const Key('reward-badges-link')));
+    await tester.tap(find.byKey(const Key('reward-badges-link')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reward-badges-list')), findsOneWidget);
+    expect(find.byKey(const Key('achievement-first_step')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reward-badges-back-button')));
+    await tester.pumpAndSettle();
+
+    await _dragUntilFound(
+      tester,
+      find.byKey(const Key('recent-points-expansion')),
+    );
+    expect(find.text('TC-1002'), findsNothing);
+    await tester.tap(find.byKey(const Key('recent-points-expansion')));
+    await tester.pumpAndSettle();
+    expect(find.text('TC-1002'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('recent-points-expansion')));
+    await tester.pumpAndSettle();
+
+    await _dragUntilFound(tester, find.text('How to earn points'));
+    expect(find.text('How to earn points'), findsOneWidget);
   });
 
   testWidgets('user can edit profile and open photo source choices', (
@@ -677,6 +753,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Open profile'));
     await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('Change Password'));
     await tester.tap(find.text('Change Password'));
     await tester.pumpAndSettle();
 
@@ -711,13 +788,14 @@ void main() {
     await _login(tester, id: '2414248', password: 'test-password');
     await tester.tap(find.byTooltip('Open profile'));
     await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('About FASHILITTY'));
     await tester.tap(find.text('About FASHILITTY'));
     await tester.pumpAndSettle();
 
     expect(find.text('About FASHILITTY'), findsOneWidget);
     expect(find.text('FASHILITTY'), findsOneWidget);
     expect(find.text('Version 1.0.0'), findsOneWidget);
-    expect(find.text('What you can do'), findsOneWidget);
+    expect(find.text('How FASHILITTY helps you'), findsOneWidget);
     expect(find.byKey(const Key('about-back-button')), findsOneWidget);
   });
 
@@ -766,6 +844,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Bahasa dan paparan'), findsOneWidget);
+    await _dragUntilFound(tester, find.text('Log keluar'));
     expect(find.text('Log keluar'), findsOneWidget);
   });
 
@@ -779,6 +858,48 @@ void main() {
       find.byKey(const Key('floating-dashboard-bottom-bar')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('administrator main tabs share the floating blurred navigation', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    final bar = find.byKey(const Key('floating-dashboard-bottom-bar'));
+    final startingPosition = tester.getTopLeft(bar);
+
+    await tester.tap(find.byKey(const Key('admin-bottom-nav-technicians')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bar), startingPosition);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(
+      tester.getBottomRight(find.byType(ListView).last).dy,
+      greaterThan(tester.getTopLeft(bar).dy),
+    );
+
+    await tester.tap(find.byKey(const Key('admin-bottom-nav-inbox')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bar), startingPosition);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('admin-bottom-nav-profile')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bar), startingPosition);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(
+      tester.getBottomRight(find.byType(ListView).last).dy,
+      greaterThan(tester.getTopLeft(bar).dy),
+    );
+  });
+
+  testWidgets('administrator profile does not show About FASHILITTY', (
+    tester,
+  ) async {
+    await _login(tester, id: 'ADM001', password: 'test-password');
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('About FASHILITTY'), findsNothing);
+    expect(find.byKey(const Key('profile-rewards-card')), findsNothing);
   });
 
   testWidgets('administrator can inspect workload and assign a report', (
@@ -1077,8 +1198,9 @@ void main() {
         _notification(
           id: 'reporter-alert',
           recipientId: 'test-student',
-          type: 'report_updated',
+          type: 'new_comment',
           title: 'Reporter-only update',
+          commentBody: 'The technician will inspect the room tomorrow.',
         ),
         _notification(
           id: 'admin-alert',
@@ -1099,13 +1221,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('profile-inbox-badge')), findsOneWidget);
 
-    await tester.tap(find.text('Alerts'));
+    await tester.tap(find.byKey(const Key('profile-inbox-menu')));
     await tester.pumpAndSettle();
 
+    expect(
+      find.byKey(const Key('floating-dashboard-bottom-bar')),
+      findsOneWidget,
+    );
     expect(find.text('Reporter-only update'), findsOneWidget);
     expect(find.text('Admin-only update'), findsNothing);
-    expect(find.text('Inbox'), findsOneWidget);
+    expect(find.text('Inbox'), findsWidgets);
     expect(find.byKey(const Key('mark-all-notifications-read')), findsNothing);
+
+    await tester.tap(
+      find.byKey(const Key('inbox-notification-reporter-alert')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification-detail')), findsOneWidget);
+    expect(find.text('Notification details'), findsOneWidget);
+    expect(
+      find.text('The technician will inspect the room tomorrow.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('notification-comment-body')), findsOneWidget);
+    expect(
+      find.byKey(const Key('floating-dashboard-bottom-bar')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('administrator receives report notifications', (tester) async {
@@ -1225,6 +1367,7 @@ AppNotification _notification({
   required String recipientId,
   required String type,
   required String title,
+  String? commentBody,
 }) {
   return AppNotification(
     id: id,
@@ -1236,6 +1379,7 @@ AppNotification _notification({
     reportTitle: title,
     status: 'In Progress',
     actorName: 'FASHILITTY user',
+    commentBody: commentBody,
   );
 }
 

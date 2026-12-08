@@ -259,6 +259,7 @@ class SupabaseReportRepository implements ReportRepository {
               ? null
               : _displayValue(data['status'] as String),
           actorName: data['actor_name'] as String?,
+          commentBody: data['comment_body'] as String?,
           readAt: row['read_at'] == null
               ? null
               : DateTime.parse(row['read_at'] as String).toLocal(),

@@ -99,8 +99,20 @@ Run `202612040014_simplify_report_statuses.sql` after it. It converts legacy
 maintenance-only statuses into the five reporter/admin workflow states and
 restricts future updates to those states.
 
-Run `202612040015_remove_mark_all_notifications_read.sql` last. It removes the
+Run `202612040015_remove_mark_all_notifications_read.sql` after it. It removes the
 unused bulk-read inbox function so notifications are acknowledged individually.
+
+Run `202612080016_include_comment_in_notifications.sql` last. New-comment
+notifications will then include the actual submitted comment in inbox details.
+
+Run `202612080017_create_student_rewards.sql` last. It creates the protected
+student point ledger, automatic report rewards, achievements, selectable
+profile frames and the monthly leaderboard. Existing eligible reports
+are credited once when the migration runs.
+
+Run `202612080018_always_show_rewards_leaderboard.sql` after it if migration
+017 was already applied. It removes the old opt-in setting and adds profile
+photos and equipped frames to leaderboard results.
 
 ## Run Flutter with Supabase
 

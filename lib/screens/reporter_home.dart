@@ -6,6 +6,7 @@ import '../models/maintenance_report.dart';
 import '../services/reports/report_repository.dart';
 import '../services/reports/report_draft_store.dart';
 import '../services/reports/report_history_store.dart';
+import '../services/rewards/rewards_repository.dart';
 import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/reports/report_evidence_image.dart';
@@ -13,12 +14,14 @@ import 'create_report.dart';
 import 'inbox_screen.dart';
 import 'profile_screen.dart';
 import 'report_status.dart';
+import 'rewards_screen.dart';
 
 class ReporterHomeScreen extends StatefulWidget {
   const ReporterHomeScreen({
     required this.reports,
     required this.reportRepository,
     required this.user,
+    required this.rewardsRepository,
     required this.onLogout,
     this.reportDraftStore,
     this.reportHistoryStore,
@@ -30,6 +33,7 @@ class ReporterHomeScreen extends StatefulWidget {
   final List<MaintenanceReport> reports;
   final ReportRepository reportRepository;
   final AppUser user;
+  final RewardsRepository rewardsRepository;
   final VoidCallback onLogout;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
@@ -155,7 +159,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
   }
 
   void _openProfile() {
-    setState(() => _selectedTab = 2);
+    setState(() => _selectedTab = 3);
   }
 
   void _selectTab(int index) {
@@ -181,9 +185,8 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
       };
     }).toList();
 
-    return Scaffold(
-      extendBody: true,
-      bottomNavigationBar: _ReportsNavigation(
+    return FloatingNavigationShell(
+      navigationBar: _ReportsNavigation(
         selectedIndex: _selectedTab,
         unreadCount: _unreadCount,
         onSelected: _selectTab,
@@ -200,11 +203,11 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                   displacement: FloatingDashboardTopBar.height + 16,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(
+                    padding: EdgeInsets.fromLTRB(
                       20,
                       FloatingDashboardTopBar.height + 12,
                       20,
-                      120,
+                      FloatingBottomBarFrame.bodyBottomPadding(context),
                     ),
                     children: [
                       Text(
@@ -339,12 +342,20 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
               }
             },
           ),
+          RewardsScreen(
+            user: widget.user,
+            rewardsRepository: widget.rewardsRepository,
+            embedded: true,
+          ),
           ProfileScreen(
             user: widget.user,
             onLogout: widget.onLogout,
             reportRepository: widget.reportRepository,
+            rewardsRepository: widget.rewardsRepository,
             unreadCount: _unreadCount,
             embedded: true,
+            onOpenInbox: () => _selectTab(1),
+            onOpenRewards: () => _selectTab(2),
             onUnreadChanged: (count) {
               if (mounted && count != _unreadCount) {
                 setState(() => _unreadCount = count);
@@ -558,10 +569,10 @@ class _ReportsNavigation extends StatelessWidget {
             AnimatedPositioned(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
-              left: selectedIndex * constraints.maxWidth / 3,
+              left: selectedIndex * constraints.maxWidth / 4,
               top: 0,
               bottom: 0,
-              width: constraints.maxWidth / 3,
+              width: constraints.maxWidth / 4,
               child: Container(
                 key: const Key('bottom-nav-highlight'),
                 decoration: BoxDecoration(
@@ -582,11 +593,19 @@ class _ReportsNavigation extends StatelessWidget {
                 ),
                 Expanded(
                   child: _NavItem(
-                    key: const Key('bottom-nav-alerts'),
+                    key: const Key('bottom-nav-inbox'),
                     icon: Icons.notifications_none_rounded,
-                    label: strings.t('alerts'),
+                    label: strings.t('inbox'),
                     badgeCount: unreadCount,
                     onTap: () => onSelected(1),
+                  ),
+                ),
+                Expanded(
+                  child: _NavItem(
+                    key: const Key('bottom-nav-rewards'),
+                    icon: Icons.emoji_events_outlined,
+                    label: strings.t('rewards'),
+                    onTap: () => onSelected(2),
                   ),
                 ),
                 Expanded(
@@ -594,7 +613,7 @@ class _ReportsNavigation extends StatelessWidget {
                     key: const Key('bottom-nav-profile'),
                     icon: Icons.person_outline_rounded,
                     label: strings.t('profile'),
-                    onTap: () => onSelected(2),
+                    onTap: () => onSelected(3),
                   ),
                 ),
               ],

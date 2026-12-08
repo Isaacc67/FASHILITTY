@@ -5,6 +5,7 @@ import '../models/maintenance_report.dart';
 import '../models/technician.dart';
 import '../services/reports/report_repository.dart';
 import '../services/users/technician_repository.dart';
+import '../widgets/navigation/floating_dashboard_chrome.dart';
 
 class TechnicianManagementScreen extends StatefulWidget {
   const TechnicianManagementScreen({
@@ -252,12 +253,15 @@ class _TechnicianManagementScreenState
         .where((item) => _activeReportsFor(item).length >= 4)
         .length;
     final content = SafeArea(
+      bottom: !widget.embedded,
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           20,
           widget.embedded ? 28 : 16,
           20,
-          widget.embedded ? 116 : 32,
+          widget.embedded
+              ? FloatingBottomBarFrame.bodyBottomPadding(context)
+              : 32,
         ),
         children: [
           if (widget.embedded) ...[

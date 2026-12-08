@@ -13,6 +13,9 @@ import 'services/reports/report_draft_store.dart';
 import 'services/reports/report_history_store.dart';
 import 'services/reports/report_repository.dart';
 import 'services/reports/supabase_report_repository.dart';
+import 'services/rewards/in_memory_rewards_repository.dart';
+import 'services/rewards/rewards_repository.dart';
+import 'services/rewards/supabase_rewards_repository.dart';
 import 'services/users/supabase_technician_repository.dart';
 import 'services/users/technician_repository.dart';
 import 'settings/app_settings_controller.dart';
@@ -49,6 +52,7 @@ Future<void> main() async {
     FashilittyApp(
       authRepository: authRepository,
       reportRepository: SupabaseReportRepository(client),
+      rewardsRepository: SupabaseRewardsRepository(client),
       technicianRepository: SupabaseTechnicianRepository(client),
       settingsController: settingsController,
       reportDraftStore: supportsSqlite ? SqliteReportDraftStore() : null,
@@ -62,17 +66,20 @@ class FashilittyApp extends StatelessWidget {
     required this.authRepository,
     required this.technicianRepository,
     ReportRepository? reportRepository,
+    RewardsRepository? rewardsRepository,
     AppSettingsController? settingsController,
     this.reportDraftStore,
     this.reportHistoryStore,
     super.key,
   }) : reportRepository =
            reportRepository ?? InMemoryReportRepository(sampleReports),
+       rewardsRepository = rewardsRepository ?? InMemoryRewardsRepository(),
        settingsController = settingsController ?? AppSettingsController();
 
   final AuthRepository authRepository;
   final TechnicianRepository technicianRepository;
   final ReportRepository reportRepository;
+  final RewardsRepository rewardsRepository;
   final AppSettingsController settingsController;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
@@ -99,6 +106,7 @@ class FashilittyApp extends StatelessWidget {
             ],
             home: AuthGate(
               reportRepository: reportRepository,
+              rewardsRepository: rewardsRepository,
               technicianRepository: technicianRepository,
               reportDraftStore: reportDraftStore,
               reportHistoryStore: reportHistoryStore,

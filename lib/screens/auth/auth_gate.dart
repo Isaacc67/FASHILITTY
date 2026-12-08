@@ -5,6 +5,7 @@ import '../../models/maintenance_report.dart';
 import '../../services/reports/report_repository.dart';
 import '../../services/reports/report_draft_store.dart';
 import '../../services/reports/report_history_store.dart';
+import '../../services/rewards/rewards_repository.dart';
 import '../../services/users/technician_repository.dart';
 import '../../widgets/auth/auth_scope.dart';
 import '../admin_dashboard.dart';
@@ -16,6 +17,7 @@ class AuthGate extends StatelessWidget {
   const AuthGate({
     required this.reportRepository,
     required this.technicianRepository,
+    required this.rewardsRepository,
     this.reportDraftStore,
     this.reportHistoryStore,
     super.key,
@@ -23,6 +25,7 @@ class AuthGate extends StatelessWidget {
 
   final ReportRepository reportRepository;
   final TechnicianRepository technicianRepository;
+  final RewardsRepository rewardsRepository;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
 
@@ -45,6 +48,7 @@ class AuthGate extends StatelessWidget {
       onLogout: authRepository.signOut,
       reportRepository: reportRepository,
       technicianRepository: technicianRepository,
+      rewardsRepository: rewardsRepository,
       reportDraftStore: reportDraftStore,
       reportHistoryStore: reportHistoryStore,
     );
@@ -57,6 +61,7 @@ class _ReportDashboard extends StatefulWidget {
     required this.onLogout,
     required this.reportRepository,
     required this.technicianRepository,
+    required this.rewardsRepository,
     required this.reportDraftStore,
     required this.reportHistoryStore,
     super.key,
@@ -66,6 +71,7 @@ class _ReportDashboard extends StatefulWidget {
   final VoidCallback onLogout;
   final ReportRepository reportRepository;
   final TechnicianRepository technicianRepository;
+  final RewardsRepository rewardsRepository;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
 
@@ -166,6 +172,7 @@ class _ReportDashboardState extends State<_ReportDashboard> {
       UserRole.reporter => ReporterHomeScreen(
         reports: reports!,
         reportRepository: widget.reportRepository,
+        rewardsRepository: widget.rewardsRepository,
         user: widget.user,
         onLogout: widget.onLogout,
         reportDraftStore: widget.reportDraftStore,

@@ -259,7 +259,8 @@ begin
     'report_number', 'TC-' || target_report.report_number,
     'report_title', target_report.title,
     'status', target_report.status,
-    'actor_name', coalesce(author_name, 'FASHILITTY user')
+    'actor_name', coalesce(author_name, 'FASHILITTY user'),
+    'comment_body', new.body
   );
 
   if target_report.reporter_id is distinct from new.author_id then

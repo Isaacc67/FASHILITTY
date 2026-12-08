@@ -2,14 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
+import '../models/reward_models.dart';
 import '../services/reports/report_repository.dart';
+import '../services/rewards/rewards_repository.dart';
 import '../widgets/auth/auth_scope.dart';
+import '../widgets/navigation/floating_dashboard_chrome.dart';
 import '../widgets/profile/profile_avatar.dart';
 import '../widgets/profile/profile_menu_tile.dart';
+import '../widgets/rewards/profile_frame_avatar.dart';
 import 'about_screen.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'language_appearance_screen.dart';
+import 'rewards_screen.dart';
 import 'inbox_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -20,7 +25,10 @@ class ProfileScreen extends StatelessWidget {
     super.key,
     this.embedded = false,
     this.unreadCount = 0,
+    this.onOpenInbox,
+    this.onOpenRewards,
     this.onUnreadChanged,
+    this.rewardsRepository,
   });
 
   final AppUser user;
@@ -28,7 +36,10 @@ class ProfileScreen extends StatelessWidget {
   final ReportRepository reportRepository;
   final bool embedded;
   final int unreadCount;
+  final VoidCallback? onOpenInbox;
+  final VoidCallback? onOpenRewards;
   final ValueChanged<int>? onUnreadChanged;
+  final RewardsRepository? rewardsRepository;
 
   String _accountLabel(AppLocalizations strings) => switch (user.role) {
     UserRole.reporter =>
@@ -98,8 +109,14 @@ class ProfileScreen extends StatelessWidget {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final content = SafeArea(
+      bottom: !embedded,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, embedded ? 110 : 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          embedded ? FloatingBottomBarFrame.bodyBottomPadding(context) : 32,
+        ),
         children: [
           if (!embedded)
             Align(
@@ -117,34 +134,43 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           SizedBox(height: embedded ? 20 : 12),
-          Center(
-            child: ProfileAvatar(
-              fullName: user.fullName,
-              avatarPath: user.avatarPath,
-              radius: 35,
+          if (user.role == UserRole.reporter && rewardsRepository != null)
+            _ReporterRewardsHeader(
+              user: user,
+              accountLabel: _accountLabel(strings),
+              rewardsRepository: rewardsRepository!,
+              onOpenRewards: onOpenRewards,
+            )
+          else ...[
+            Center(
+              child: ProfileAvatar(
+                fullName: user.fullName,
+                avatarPath: user.avatarPath,
+                radius: 35,
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            user.fullName,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colors.onSurface,
-              fontSize: 27,
-              height: 1.12,
-              fontWeight: FontWeight.w700,
+            const SizedBox(height: 14),
+            Text(
+              user.fullName,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.onSurface,
+                fontSize: 27,
+                height: 1.12,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            _accountLabel(strings),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colors.primary,
-              fontSize: 16,
-              fontWeight: FontWeight.w400,
+            const SizedBox(height: 3),
+            Text(
+              _accountLabel(strings),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.primary,
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 42),
           ProfileMenuTile(
             icon: Icons.edit_note_rounded,
@@ -152,19 +178,22 @@ class ProfileScreen extends StatelessWidget {
             onTap: () => _openEditProfile(context, user),
           ),
           ProfileMenuTile(
+            key: const Key('profile-inbox-menu'),
             icon: Icons.notifications_none_rounded,
             label: strings.inbox,
             badgeCount: unreadCount,
-            onTap: () => Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (context) => InboxScreen(
-                  user: user,
-                  reportRepository: reportRepository,
-                  onUnreadChanged: onUnreadChanged,
+            onTap:
+                onOpenInbox ??
+                () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => InboxScreen(
+                      user: user,
+                      reportRepository: reportRepository,
+                      onUnreadChanged: onUnreadChanged,
+                    ),
+                  ),
                 ),
-              ),
-            ),
           ),
           ProfileMenuTile(
             icon: Icons.light_mode_outlined,
@@ -181,14 +210,15 @@ class ProfileScreen extends StatelessWidget {
             label: strings.changePassword,
             onTap: () => _openChangePassword(context),
           ),
-          ProfileMenuTile(
-            icon: Icons.info_outline_rounded,
-            label: strings.about,
-            onTap: () => Navigator.push<void>(
-              context,
-              MaterialPageRoute(builder: (context) => const AboutScreen()),
+          if (user.role == UserRole.reporter)
+            ProfileMenuTile(
+              icon: Icons.info_outline_rounded,
+              label: strings.about,
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(builder: (context) => const AboutScreen()),
+              ),
             ),
-          ),
           ProfileMenuTile(
             icon: Icons.logout_rounded,
             label: strings.logout,
@@ -198,5 +228,166 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
     return embedded ? content : Scaffold(body: content);
+  }
+}
+
+class _ReporterRewardsHeader extends StatefulWidget {
+  const _ReporterRewardsHeader({
+    required this.user,
+    required this.accountLabel,
+    required this.rewardsRepository,
+    this.onOpenRewards,
+  });
+
+  final AppUser user;
+  final String accountLabel;
+  final RewardsRepository rewardsRepository;
+  final VoidCallback? onOpenRewards;
+
+  @override
+  State<_ReporterRewardsHeader> createState() => _ReporterRewardsHeaderState();
+}
+
+class _ReporterRewardsHeaderState extends State<_ReporterRewardsHeader> {
+  RewardProfile? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final dashboard = await widget.rewardsRepository.fetchDashboard(
+        widget.user,
+      );
+      if (mounted) setState(() => _profile = dashboard.profile);
+    } on RewardsRepositoryException {
+      // The profile remains usable when rewards cannot be loaded.
+    }
+  }
+
+  Future<void> _openRewards() async {
+    final onOpenRewards = widget.onOpenRewards;
+    if (onOpenRewards != null) {
+      onOpenRewards();
+      return;
+    }
+    await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RewardsScreen(
+          user: widget.user,
+          rewardsRepository: widget.rewardsRepository,
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final profile = _profile;
+    return Column(
+      children: [
+        if (profile == null)
+          ProfileAvatar(
+            fullName: widget.user.fullName,
+            avatarPath: widget.user.avatarPath,
+            radius: 35,
+          )
+        else
+          ProfileFrameAvatar(
+            fullName: widget.user.fullName,
+            avatarPath: widget.user.avatarPath,
+            frameId: profile.equippedFrame,
+            radius: 35,
+          ),
+        const SizedBox(height: 14),
+        Text(
+          widget.user.fullName,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: colors.onSurface,
+            fontSize: 27,
+            height: 1.12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          widget.accountLabel,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: colors.primary,
+            fontSize: 16,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        if (profile != null) ...[
+          const SizedBox(height: 18),
+          Material(
+            key: const Key('profile-rewards-card'),
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              onTap: _openRewards,
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: colors.secondary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.emoji_events_outlined,
+                        color: colors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strings.t('pointsValue', {
+                              'count': profile.totalPoints,
+                            }),
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            strings.t('rewardLevel.${profile.levelId}'),
+                            style: TextStyle(color: colors.primary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }

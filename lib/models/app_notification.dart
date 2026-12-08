@@ -9,6 +9,7 @@ class AppNotification {
     this.reportTitle,
     this.status,
     this.actorName,
+    this.commentBody,
     this.readAt,
   });
 
@@ -21,6 +22,7 @@ class AppNotification {
   final String? reportTitle;
   final String? status;
   final String? actorName;
+  final String? commentBody;
   final DateTime? readAt;
 
   bool get isRead => readAt != null;
@@ -36,6 +38,7 @@ class AppNotification {
       reportTitle: reportTitle,
       status: status,
       actorName: actorName,
+      commentBody: commentBody,
       readAt: readAt ?? this.readAt,
     );
   }

@@ -34,15 +34,24 @@ class ProfileMenuTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: colors.outline, width: 1.2),
                 ),
-                child: badgeCount > 0
-                    ? Badge.count(
-                        key: const Key('profile-inbox-badge'),
-                        count: badgeCount,
-                        backgroundColor: colors.error,
-                        textColor: colors.onError,
-                        child: Icon(icon, size: 24, color: colors.onSurface),
-                      )
-                    : Icon(icon, size: 24, color: colors.onSurface),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(icon, size: 24, color: colors.onSurface),
+                    if (badgeCount > 0)
+                      Positioned(
+                        top: -5,
+                        right: -5,
+                        child: Badge.count(
+                          key: const Key('profile-inbox-badge'),
+                          count: badgeCount,
+                          backgroundColor: colors.error,
+                          textColor: colors.onError,
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(width: 13),
               Expanded(

@@ -157,6 +157,7 @@ class InMemoryReportRepository implements ReportRepository {
           type: 'new_comment',
           report: target,
           actorName: author.fullName,
+          commentBody: comment.body,
         );
       }
     }
@@ -191,6 +192,7 @@ class InMemoryReportRepository implements ReportRepository {
     required MaintenanceReport report,
     String? status,
     String? actorName,
+    String? commentBody,
   }) {
     _notifications.add(
       AppNotification(
@@ -203,6 +205,7 @@ class InMemoryReportRepository implements ReportRepository {
         reportTitle: report.title,
         status: status,
         actorName: actorName,
+        commentBody: commentBody,
       ),
     );
   }
