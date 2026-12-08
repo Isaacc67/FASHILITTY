@@ -347,6 +347,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       if (mounted) Navigator.pop(context, report);
     } on ReportEvidenceUploadException {
       if (mounted) setState(() => _photoError = 'reportPhotoUploadError');
+    } on ReportConnectionException {
+      if (mounted) {
+        setState(() => _submitError = 'reportSubmitConnectionError');
+      }
     } on ReportRepositoryException {
       if (mounted) {
         setState(() => _submitError = 'reportSubmitRejected');

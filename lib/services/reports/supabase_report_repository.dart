@@ -50,6 +50,7 @@ class SupabaseReportRepository implements ReportRepository {
     String? evidenceExtension,
   }) async {
     String? uploadedPath;
+    var reportInsertStarted = false;
     try {
       if (evidenceBytes != null) {
         final extension = evidenceExtension ?? 'jpg';
@@ -63,9 +64,11 @@ class SupabaseReportRepository implements ReportRepository {
               fileOptions: supabase.FileOptions(
                 contentType: _contentType(extension),
               ),
-            );
+            )
+            .timeout(const Duration(seconds: 12));
       }
 
+      reportInsertStarted = true;
       final row = await _client
           .from('reports')
           .insert({
@@ -77,19 +80,36 @@ class SupabaseReportRepository implements ReportRepository {
             'evidence_path': uploadedPath,
           })
           .select(_reportSelect)
-          .single();
+          .single()
+          .timeout(const Duration(seconds: 12));
       return _mapReport(row);
     } on supabase.StorageException {
+      await _removeUnattachedEvidence(uploadedPath);
       throw const ReportEvidenceUploadException();
-    } on supabase.PostgrestException catch (error) {
-      if (uploadedPath != null) {
-        try {
-          await _client.storage.from('report-images').remove([uploadedPath]);
-        } on supabase.StorageException {
-          // Keep the database error because it explains why submission failed.
-        }
+    } on http.ClientException {
+      if (!reportInsertStarted) {
+        await _removeUnattachedEvidence(uploadedPath);
       }
+      throw const ReportConnectionException();
+    } on TimeoutException {
+      // Once insertion starts, the server may have committed the report even
+      // if the response is lost. Keep its evidence attached in that case.
+      if (!reportInsertStarted) {
+        await _removeUnattachedEvidence(uploadedPath);
+      }
+      throw const ReportConnectionException();
+    } on supabase.PostgrestException catch (error) {
+      await _removeUnattachedEvidence(uploadedPath);
       throw ReportRepositoryException(error.message);
+    }
+  }
+
+  Future<void> _removeUnattachedEvidence(String? uploadedPath) async {
+    if (uploadedPath == null) return;
+    try {
+      await _client.storage.from('report-images').remove([uploadedPath]);
+    } catch (_) {
+      // Preserve the original submission error if cleanup also fails.
     }
   }
 
