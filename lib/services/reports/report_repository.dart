@@ -5,9 +5,22 @@ import '../../models/app_notification.dart';
 import '../../models/maintenance_report.dart';
 import '../../models/report_comment.dart';
 import '../../models/report_event.dart';
+import '../../models/reporting_status.dart';
 
 abstract interface class ReportRepository {
   Future<List<MaintenanceReport>> fetchReports(AppUser user);
+
+  Future<ReportPage> fetchReportPage(
+    AppUser user,
+    ReportQuery query, {
+    int? before,
+  });
+  Future<MaintenanceReport?> fetchReport(AppUser user, String reportId);
+  Future<ReportSummary> fetchReportSummary(AppUser admin);
+  Future<ReporterIdentity?> fetchReporterIdentity(
+    AppUser admin,
+    String reporterId,
+  );
 
   Future<MaintenanceReport> createReport({
     required AppUser reporter,
@@ -46,6 +59,84 @@ abstract interface class ReportRepository {
   Future<List<AppNotification>> fetchNotifications(AppUser user);
 
   Future<void> markNotificationRead(String notificationId);
+
+  Future<ReportingStatus> fetchReportingStatus(
+    AppUser user, {
+    String? reportId,
+  });
+
+  Future<MaintenanceReport> moderateReport({
+    required AppUser admin,
+    required MaintenanceReport report,
+    required StrikeAction action,
+    required String reason,
+  });
+
+  Future<void> requestStrikeReview(
+    AppUser user,
+    String reportId,
+    String reason,
+  );
+}
+
+class ReportQuery {
+  const ReportQuery({
+    this.status = 'Open',
+    this.search = '',
+    this.priority,
+    this.category,
+    this.technician,
+    this.escalatedOnly = false,
+  });
+
+  final String? status;
+  final String search;
+  final String? priority, category, technician;
+  final bool escalatedOnly;
+
+  bool matches(MaintenanceReport report) {
+    final term = search.trim().toLowerCase();
+    return (status == 'Open'
+            ? report.isOpen
+            : status == null || report.status == status) &&
+        (priority == null || report.priority == priority) &&
+        (category == null || report.category == category) &&
+        (technician == null ||
+            (technician == 'unassigned'
+                ? report.assignedTechnicianId == null
+                : report.assignedTechnicianId == technician)) &&
+        (!escalatedOnly || report.isEscalated) &&
+        [
+          report.title,
+          report.id,
+          report.location,
+        ].any((value) => value.toLowerCase().contains(term));
+  }
+}
+
+const reportPageSize = 10;
+
+class ReportPage {
+  const ReportPage(this.reports, {this.nextCursor});
+  final List<MaintenanceReport> reports;
+  final int? nextCursor;
+}
+
+class ReportSummary {
+  const ReportSummary({
+    this.total = 0,
+    this.open = 0,
+    this.resolved = 0,
+    this.escalated = 0,
+    this.categories = const [],
+  });
+  final int total, open, resolved, escalated;
+  final List<String> categories;
+}
+
+class ReporterIdentity {
+  const ReporterIdentity(this.name, this.institutionalId);
+  final String name, institutionalId;
 }
 
 class ReportRepositoryException implements Exception {
@@ -60,6 +151,12 @@ class ReportRepositoryException implements Exception {
 class ReportConnectionException extends ReportRepositoryException {
   const ReportConnectionException()
     : super('Could not connect. Check your connection and try again.');
+}
+
+class ReportingSuspendedException extends ReportRepositoryException {
+  const ReportingSuspendedException(this.until) : super('Reporting suspended.');
+
+  final DateTime? until;
 }
 
 class ReportEvidenceUploadException extends ReportRepositoryException {

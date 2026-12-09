@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -16,7 +18,6 @@ import 'technician_management.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({
-    required this.reports,
     required this.reportRepository,
     required this.technicianRepository,
     required this.user,
@@ -24,7 +25,6 @@ class AdminDashboardScreen extends StatefulWidget {
     super.key,
   });
 
-  final List<MaintenanceReport> reports;
   final ReportRepository reportRepository;
   final TechnicianRepository technicianRepository;
   final AppUser user;
@@ -37,7 +37,19 @@ class AdminDashboardScreen extends StatefulWidget {
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   final _searchController = TextEditingController();
   final List<Technician> _technicians = [];
-  String? _statusFilter;
+  String? _statusFilter = 'Open';
+  final _reports = <MaintenanceReport>[];
+  final _teamReports = <MaintenanceReport>[];
+  ReportSummary? _summary;
+  bool _summaryError = false;
+  bool _teamLoading = false;
+  bool _teamLoaded = false;
+  bool _pageLoading = false;
+  bool _pageError = false;
+  int? _nextCursor;
+  int _pageRequest = 0;
+  int _summaryRequest = 0;
+  Timer? _searchDelay;
   String? _priorityFilter;
   String? _categoryFilter;
   String? _technicianFilter;
@@ -61,12 +73,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _loadPage();
+    _loadSummary();
     _loadTechnicians();
     _loadUnreadCount();
   }
 
   @override
   void dispose() {
+    _searchDelay?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -107,6 +122,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _selectTab(int index) {
+    if (index == 1) _loadTeamReports();
+    if (index == 0 && _selectedTab == 1) {
+      _loadPage();
+      _loadSummary();
+    }
     setState(() {
       _selectedTab = index;
       if (index == 2) _inboxVersion++;
@@ -115,7 +135,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _openReport(MaintenanceReport report) async {
-    final updated = await Navigator.push<MaintenanceReport>(
+    await Navigator.push<MaintenanceReport>(
       context,
       MaterialPageRoute(
         builder: (context) => AdminReportDetailScreen(
@@ -127,25 +147,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
     );
     if (!mounted) return;
-    if (updated != null) {
-      final index = widget.reports.indexWhere(
-        (item) => item.databaseId == updated.databaseId,
-      );
-      if (index != -1) setState(() => widget.reports[index] = updated);
-    }
+    await Future.wait([_loadPage(), _loadSummary()]);
+  }
+
+  Future<void> _loadTeamReports() async {
+    if (_teamLoading) return;
+    setState(() => _teamLoading = true);
     try {
-      final refreshed = await widget.reportRepository.fetchReports(widget.user);
+      final reports = await widget.reportRepository.fetchReports(widget.user);
       if (!mounted) return;
       setState(() {
-        widget.reports
+        _teamReports
           ..clear()
-          ..addAll(refreshed);
+          ..addAll(reports);
+        _teamLoaded = true;
       });
-    } on ReportRepositoryException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error.message)));
+    } on ReportRepositoryException {
+      if (mounted) setState(() => _teamLoaded = false);
+    } finally {
+      if (mounted) setState(() => _teamLoading = false);
     }
   }
 
@@ -156,9 +176,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     var category = _categoryFilter;
     var technician = _technicianFilter;
     var escalatedOnly = _escalatedOnly;
-    final categories =
-        widget.reports.map((report) => report.category).toSet().toList()
-          ..sort();
+    final categories = _summary?.categories ?? const <String>[];
 
     final selected = await showModalBottomSheet<_AdminFilterSelection>(
       context: context,
@@ -196,6 +214,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         options: [
                           MapEntry(null, strings.dataLabel('All')),
                           for (final value in const [
+                            'Open',
                             'Submitted',
                             'Under Review',
                             'In Progress',
@@ -300,36 +319,80 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _technicianFilter = selected.technician;
         _escalatedOnly = selected.escalatedOnly;
       });
+      _loadPage();
     }
   }
 
-  List<MaintenanceReport> get _displayedReports {
-    return widget.reports.where((report) {
-      final matchesStatus =
-          _statusFilter == null || report.status == _statusFilter;
-      final matchesPriority =
-          _priorityFilter == null || report.priority == _priorityFilter;
-      final matchesCategory =
-          _categoryFilter == null || report.category == _categoryFilter;
-      final matchesTechnician =
-          _technicianFilter == null ||
-          (_technicianFilter == 'unassigned'
-              ? report.assignedTechnicianId == null
-              : report.assignedTechnicianId == _technicianFilter);
-      final matchesEscalation = !_escalatedOnly || report.isEscalated;
-      final query = _search.toLowerCase();
-      final matchesSearch =
-          query.isEmpty ||
-          report.title.toLowerCase().contains(query) ||
-          report.id.toLowerCase().contains(query) ||
-          report.location.toLowerCase().contains(query);
-      return matchesStatus &&
-          matchesPriority &&
-          matchesCategory &&
-          matchesTechnician &&
-          matchesEscalation &&
-          matchesSearch;
-    }).toList();
+  Future<void> _loadPage({bool more = false}) async {
+    _searchDelay?.cancel();
+    final cursor = more ? _nextCursor : null;
+    if (more && (_pageLoading || cursor == null)) return;
+    final request = ++_pageRequest;
+    setState(() {
+      _pageLoading = true;
+      _pageError = false;
+      if (!more) {
+        _reports.clear();
+        _nextCursor = null;
+      }
+    });
+    try {
+      final page = await widget.reportRepository.fetchReportPage(
+        widget.user,
+        ReportQuery(
+          status: _statusFilter,
+          search: _search,
+          priority: _priorityFilter,
+          category: _categoryFilter,
+          technician: _technicianFilter,
+          escalatedOnly: _escalatedOnly,
+        ),
+        before: cursor,
+      );
+      if (!mounted || request != _pageRequest) return;
+      setState(() {
+        _reports.addAll(page.reports);
+        _nextCursor = page.nextCursor;
+      });
+    } on ReportRepositoryException {
+      if (mounted && request == _pageRequest) setState(() => _pageError = true);
+    } finally {
+      if (mounted && request == _pageRequest) {
+        setState(() => _pageLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadSummary() async {
+    final request = ++_summaryRequest;
+    try {
+      final summary = await widget.reportRepository.fetchReportSummary(
+        widget.user,
+      );
+      if (mounted && request == _summaryRequest) {
+        setState(() {
+          _summary = summary;
+          _summaryError = false;
+        });
+      }
+    } on ReportRepositoryException {
+      if (mounted && request == _summaryRequest) {
+        setState(() => _summaryError = true);
+      }
+    }
+  }
+
+  void _searchChanged(String value) {
+    _search = value;
+    _searchDelay?.cancel();
+    _pageRequest++;
+    setState(() {
+      _reports.clear();
+      _nextCursor = null;
+      _pageLoading = true;
+      _pageError = false;
+    });
+    _searchDelay = Timer(const Duration(milliseconds: 300), _loadPage);
   }
 
   @override
@@ -346,18 +409,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         index: _selectedTab,
         children: [
           _buildDashboard(strings, colors),
-          TechnicianManagementScreen(
-            technicians: _technicians,
-            technicianRepository: widget.technicianRepository,
-            reportRepository: widget.reportRepository,
-            reports: widget.reports,
-            embedded: true,
-          ),
+          if (!_teamLoaded)
+            Center(
+              child: _selectedTab != 1
+                  ? const SizedBox.shrink()
+                  : _teamLoading
+                  ? const CircularProgressIndicator()
+                  : TextButton(
+                      onPressed: _loadTeamReports,
+                      child: Text(strings.t('retry')),
+                    ),
+            )
+          else
+            TechnicianManagementScreen(
+              technicians: _technicians,
+              technicianRepository: widget.technicianRepository,
+              reportRepository: widget.reportRepository,
+              reports: _teamReports,
+              embedded: true,
+            ),
           InboxScreen(
             key: ValueKey('admin-inbox-$_inboxVersion'),
             user: widget.user,
             reportRepository: widget.reportRepository,
             embedded: true,
+            onOpenReport: _openReport,
             onUnreadChanged: (count) {
               if (mounted && count != _unreadCount) {
                 setState(() => _unreadCount = count);
@@ -383,24 +459,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _buildDashboard(AppLocalizations strings, ColorScheme colors) {
-    final openCount = widget.reports
-        .where(
-          (report) =>
-              report.status != 'Resolved' && report.status != 'Rejected',
-        )
-        .length;
-    final resolvedCount = widget.reports
-        .where((report) => report.status == 'Resolved')
-        .length;
-    final escalatedCount = widget.reports
-        .where(
-          (report) =>
-              report.isEscalated &&
-              report.status != 'Resolved' &&
-              report.status != 'Rejected',
-        )
-        .length;
-    final reports = _displayedReports;
+    final summary = _summary;
     return SafeArea(
       bottom: false,
       child: Stack(
@@ -420,17 +479,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(height: 22),
               Row(
                 children: [
-                  _StatCard(value: openCount, label: strings.t('open')),
+                  _StatCard(value: summary?.open, label: strings.t('open')),
                   const SizedBox(width: 8),
                   _StatCard(
-                    value: resolvedCount,
+                    value: summary?.resolved,
                     label: strings.dataLabel('Resolved'),
                   ),
                   const SizedBox(width: 8),
-                  _StatCard(
-                    value: widget.reports.length,
-                    label: strings.t('total'),
-                  ),
+                  _StatCard(value: summary?.total, label: strings.t('total')),
                 ],
               ),
               if (_techniciansLoading) ...[
@@ -441,14 +497,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 const SizedBox(height: 10),
                 Text(_techniciansError!, style: TextStyle(color: colors.error)),
               ],
-              if (escalatedCount > 0) ...[
+              if (_summaryError)
+                TextButton(
+                  onPressed: _loadSummary,
+                  child: Text(strings.t('reportSummaryRetry')),
+                ),
+              if (summary != null && summary.escalated > 0) ...[
                 const SizedBox(height: 18),
                 Material(
                   key: const Key('escalated-reports-banner'),
                   color: colors.errorContainer,
                   borderRadius: BorderRadius.circular(20),
                   child: InkWell(
-                    onTap: () => setState(() => _escalatedOnly = true),
+                    onTap: () {
+                      setState(() {
+                        _escalatedOnly = true;
+                        _statusFilter = 'Open';
+                      });
+                      _loadPage();
+                    },
                     borderRadius: BorderRadius.circular(20),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -465,7 +532,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               children: [
                                 Text(
                                   strings.t('escalatedReportsCount', {
-                                    'count': escalatedCount,
+                                    'count': summary.escalated,
                                   }),
                                   style: TextStyle(
                                     color: colors.onErrorContainer,
@@ -502,8 +569,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               const SizedBox(height: 14),
               TextField(
+                key: const Key('admin-report-search'),
                 controller: _searchController,
-                onChanged: (value) => setState(() => _search = value),
+                onChanged: _searchChanged,
                 decoration: InputDecoration(
                   hintText: strings.t('search'),
                   prefixIcon: const Icon(Icons.search_rounded),
@@ -524,7 +592,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (reports.isEmpty)
+              if (_pageLoading) const LinearProgressIndicator(),
+              if (_pageError)
+                TextButton(
+                  onPressed: () => _loadPage(more: _nextCursor != null),
+                  child: Text(strings.t('retry')),
+                ),
+              if (_reports.isEmpty && !_pageLoading && !_pageError)
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
@@ -536,7 +610,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     textAlign: TextAlign.center,
                   ),
                 ),
-              for (final report in reports) ...[
+              for (final report in _reports) ...[
                 _AdminReportCard(
                   report: report,
                   reportRepository: widget.reportRepository,
@@ -544,6 +618,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 14),
               ],
+              if (_nextCursor != null && !_pageError)
+                OutlinedButton(
+                  onPressed: _pageLoading ? null : () => _loadPage(more: true),
+                  child: Text(strings.t('loadMoreReports')),
+                ),
             ],
           ),
           FloatingDashboardTopBar(
@@ -564,7 +643,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 const Spacer(),
                 ElevatedButton.icon(
                   key: const Key('admin-technicians-button'),
-                  onPressed: () => setState(() => _selectedTab = 1),
+                  onPressed: () => _selectTab(1),
                   icon: const Icon(Icons.edit_outlined),
                   label: Text(strings.t('technicians')),
                   style: ElevatedButton.styleFrom(
@@ -699,7 +778,7 @@ class _FilterChoiceSection extends StatelessWidget {
 class _StatCard extends StatelessWidget {
   const _StatCard({required this.value, required this.label});
 
-  final int value;
+  final int? value;
   final String label;
 
   @override
@@ -716,7 +795,7 @@ class _StatCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$value',
+              value?.toString() ?? '—',
               style: TextStyle(
                 color: colors.onSurface,
                 fontSize: 26,

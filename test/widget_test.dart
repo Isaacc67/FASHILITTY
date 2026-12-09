@@ -8,6 +8,7 @@ import 'package:tarcare/main.dart';
 import 'package:tarcare/models/app_user.dart';
 import 'package:tarcare/models/app_notification.dart';
 import 'package:tarcare/models/maintenance_report.dart';
+import 'package:tarcare/models/reporting_status.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
 import 'package:tarcare/services/reports/in_memory_report_repository.dart';
@@ -19,6 +20,112 @@ import 'package:tarcare/settings/app_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  for (final isAdmin in [false, true]) {
+    testWidgets(
+      '${isAdmin ? 'admin' : 'reporter'} paginates and searches older reports',
+      (tester) async {
+        final auth = _TestAuthRepository();
+        await auth.signIn(
+          institutionalId: isAdmin ? 'ADM001' : '2414248',
+          password: 'test-password',
+        );
+        final repository = InMemoryReportRepository([
+          for (int number = 2001; number <= 2011; number++)
+            MaintenanceReport(
+              id: 'TC-$number',
+              databaseId: 'report-$number',
+              reporterId: 'test-student',
+              title: 'Facility issue $number',
+              description: 'A test facility issue',
+              location: 'Library',
+              category: 'General',
+            ),
+        ]);
+        await tester.pumpWidget(
+          _testApp(authRepository: auth, reportRepository: repository),
+        );
+        await tester.pumpAndSettle();
+        final oldest = find.text('Facility issue 2001');
+        final scrollable = find.byType(Scrollable).first;
+        final loadMore = find.text('Load more');
+        await tester.scrollUntilVisible(
+          loadMore,
+          400,
+          scrollable: scrollable,
+          maxScrolls: 40,
+        );
+        expect(oldest, findsNothing);
+        await Scrollable.ensureVisible(tester.element(loadMore), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(loadMore);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(oldest, 200, scrollable: scrollable);
+        final search = find.byKey(
+          Key(isAdmin ? 'admin-report-search' : 'reporter-report-search'),
+        );
+        await tester.scrollUntilVisible(
+          search,
+          -400,
+          scrollable: scrollable,
+          maxScrolls: 40,
+        );
+        await tester.enterText(search, 'TC-2002');
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(find.text('Facility issue 2002'), findsOneWidget);
+        expect(find.text('Facility issue 2011'), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('admin Inbox opens an unlisted report and shows the submitter', (
+    tester,
+  ) async {
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: 'ADM001', password: 'test-password');
+    final repository = _ReportIdentityRepository(
+      [
+        MaintenanceReport(
+          id: 'TC-4001',
+          databaseId: 'notification-report',
+          reporterId: 'test-student',
+          title: 'Earlier report',
+          status: 'Resolved',
+          location: 'Library',
+          category: 'Electrical',
+          description: 'A completed report.',
+        ),
+      ],
+      notifications: [
+        _notification(
+          id: 'completed-report',
+          recipientId: 'test-admin',
+          type: 'new_report',
+          title: 'Earlier report',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Earlier report'), findsNothing);
+    await tester.tap(find.byKey(const Key('admin-bottom-nav-inbox')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('inbox-notification-completed-report')),
+    );
+    await tester.pumpAndSettle();
+    final view = find.byKey(const Key('inbox-view-report'));
+    await _dragUntilFound(tester, view);
+    await tester.tap(view);
+    await tester.pumpAndSettle();
+    expect(find.text('Submitted by'), findsOneWidget);
+    expect(find.text('Test Student · 2414248'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification-detail')), findsOneWidget);
+  });
   test('language and appearance preferences persist', () async {
     SharedPreferences.setMockInitialValues({});
     final firstController = AppSettingsController();
@@ -501,6 +608,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Rejected'));
+    await tester.pumpAndSettle();
     expect(find.byIcon(Icons.block_rounded), findsWidgets);
     await tester.tap(find.text(report.title));
     await tester.pumpAndSettle();
@@ -710,6 +819,144 @@ void main() {
 
     await _dragUntilFound(tester, find.text('How to earn points'));
     expect(find.text('How to earn points'), findsOneWidget);
+  });
+
+  testWidgets('third strike pauses reporting and can be appealed from Inbox', (
+    tester,
+  ) async {
+    final reports = List.generate(
+      3,
+      (index) => MaintenanceReport(
+        id: 'TC-${4000 + index}',
+        databaseId: 'moderation-$index',
+        reporterId: 'test-student',
+        title: 'Review report $index',
+        location: 'Block H',
+        category: 'General',
+        description: 'Report submitted for moderation.',
+      ),
+    );
+    final repository = InMemoryReportRepository(reports);
+    final adminAuth = _TestAuthRepository();
+    final admin = await adminAuth.signIn(
+      institutionalId: 'ADM001',
+      password: 'test-password',
+    );
+    for (final report in reports.take(2)) {
+      await repository.moderateReport(
+        admin: admin,
+        report: report,
+        action: StrikeAction.issue,
+        reason: 'Confirmed false report',
+      );
+    }
+    await tester.pumpWidget(
+      _testApp(authRepository: adminAuth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('Review report 2'));
+    await tester.tap(find.text('Review report 2'));
+    await tester.pumpAndSettle();
+    final moderate = find.byKey(const Key('moderate-report-action'));
+    await _dragUntilFound(tester, moderate);
+    await tester.tap(moderate);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('pause new submissions for 7 days'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('reporting-reason')),
+      'False report confirmed',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    final reporterAuth = _TestAuthRepository();
+    final reporter = await reporterAuth.signIn(
+      institutionalId: '2414248',
+      password: 'test-password',
+    );
+    final status = await repository.fetchReportingStatus(reporter);
+    expect(status.activeCount, 3);
+    expect(status.suspendedUntil, isNotNull);
+    await tester.pumpWidget(
+      _testApp(authRepository: reporterAuth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report submissions paused'), findsOneWidget);
+    expect(
+      find.textContaining('You can submit new reports again on'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('bottom-nav-inbox')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Strike issued').first);
+    await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('Reporting status'));
+    await tester.tap(find.text('Reporting status'));
+    await tester.pumpAndSettle();
+    expect(find.text('Active strikes: 3 / 3'), findsOneWidget);
+    final request = find.text('Request a review').first;
+    await _dragUntilFound(tester, request);
+    await tester.tap(request);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('reporting-reason')),
+      'I have evidence for review.',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review requested'), findsOneWidget);
+    final appealed = (await repository.fetchReportingStatus(reporter)).strikes
+        .singleWhere((strike) => strike.pendingReview);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 700);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      _testApp(authRepository: adminAuth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    await _selectAdminReportStatus(tester, 'Rejected');
+    final appealedCard = find.byKey(
+      Key('admin-report-card-${appealed.reportNumber}'),
+    );
+    await _dragUntilFound(tester, appealedCard);
+    await Scrollable.ensureVisible(tester.element(appealedCard), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(appealedCard);
+    await tester.pumpAndSettle();
+    await _dragUntilFound(tester, moderate);
+    await tester.tap(moderate);
+    await tester.pumpAndSettle();
+    final review = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: review, matching: find.text('Strike issued')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: review,
+        matching: find.text('I have evidence for review.'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Overturn strike'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reporting-reason')), findsOneWidget);
   });
 
   testWidgets('user can edit profile and open photo source choices', (
@@ -976,6 +1223,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     final updatedCard = find.byKey(const Key('admin-report-card-TC-1001'));
+    expect(updatedCard, findsNothing);
+    await _selectAdminReportStatus(tester, 'Resolved');
     expect(
       find.descendant(of: updatedCard, matching: find.text('Resolved')),
       findsOneWidget,
@@ -991,6 +1240,8 @@ void main() {
       find.text('Combine filters to narrow the report list.'),
       findsOneWidget,
     );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All').first);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.widgetWithText(ChoiceChip, 'Medium'),
       200,
@@ -1048,6 +1299,7 @@ void main() {
     tester,
   ) async {
     await _login(tester, id: 'ADM001', password: 'test-password');
+    await _selectAdminReportStatus(tester, 'Resolved');
     await _dragUntilFound(tester, find.text('Broken classroom chair'));
     await tester.tap(find.text('Broken classroom chair'));
     await tester.pumpAndSettle();
@@ -1193,7 +1445,19 @@ void main() {
     tester,
   ) async {
     final repository = InMemoryReportRepository(
-      sampleReports,
+      [
+        ...sampleReports,
+        MaintenanceReport(
+          id: 'TC-4001',
+          databaseId: 'notification-report',
+          reporterId: 'test-student',
+          title: 'Archived facility issue',
+          location: 'Library',
+          category: 'Electrical',
+          description: 'An earlier maintenance report.',
+          status: 'Resolved',
+        ),
+      ],
       notifications: [
         _notification(
           id: 'reporter-alert',
@@ -1244,6 +1508,14 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('notification-comment-body')), findsOneWidget);
+    final viewReport = find.byKey(const Key('inbox-view-report'));
+    await _dragUntilFound(tester, viewReport);
+    await tester.tap(viewReport);
+    await tester.pumpAndSettle();
+    expect(find.text('Archived facility issue'), findsOneWidget);
+    expect(find.text('Submitted by'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('floating-dashboard-bottom-bar')),
       findsOneWidget,
@@ -1401,6 +1673,23 @@ FashilittyApp _testApp({
   );
 }
 
+Future<void> _selectAdminReportStatus(
+  WidgetTester tester,
+  String status,
+) async {
+  final filters = find.byKey(const Key('admin-report-filter'));
+  await _dragUntilFound(tester, filters);
+  await tester.tap(filters);
+  await tester.pumpAndSettle();
+  final option = find.widgetWithText(ChoiceChip, status);
+  await Scrollable.ensureVisible(tester.element(option), alignment: .45);
+  await tester.pumpAndSettle();
+  await tester.tap(option);
+  await tester.pump();
+  await tester.tap(find.byKey(const Key('apply-admin-filters')));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openLogin(
   WidgetTester tester, {
   _TestAuthRepository? authRepository,
@@ -1461,6 +1750,16 @@ Future<void> _openAndFillRegistration(
   );
 }
 
+class _ReportIdentityRepository extends InMemoryReportRepository {
+  _ReportIdentityRepository(super.reports, {super.notifications});
+
+  @override
+  Future<ReporterIdentity?> fetchReporterIdentity(
+    AppUser admin,
+    String reporterId,
+  ) async => const ReporterIdentity('Test Student', '2414248');
+}
+
 class _ReconnectableReportRepository extends InMemoryReportRepository {
   _ReconnectableReportRepository(super.reports);
 
@@ -1487,9 +1786,15 @@ class _TestReportHistoryStore implements ReportHistoryStore {
   @override
   Future<DateTime> replace(
     String reporterId,
-    List<MaintenanceReport> reports,
-  ) async {
-    _reports[reporterId] = reports.map((report) => report.copy()).toList();
+    List<MaintenanceReport> reports, {
+    bool merge = false,
+  }) async {
+    _reports[reporterId] = {
+      if (merge)
+        for (final report in _reports[reporterId] ?? <MaintenanceReport>[])
+          report.id: report,
+      for (final report in reports) report.id: report.copy(),
+    }.values.toList();
     return _refreshTimes[reporterId] = DateTime(2026, 12, 7, 14, 30);
   }
 

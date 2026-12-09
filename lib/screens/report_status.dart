@@ -7,6 +7,7 @@ import '../models/report_comment.dart';
 import '../models/report_event.dart';
 import '../services/reports/report_repository.dart';
 import '../widgets/reports/report_evidence_image.dart';
+import 'reporting_status_screen.dart';
 
 class ReportStatusScreen extends StatefulWidget {
   const ReportStatusScreen({
@@ -287,19 +288,35 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                           : colors.onPrimaryContainer,
                     ),
                     const SizedBox(width: 7),
-                    Text(
-                      strings.dataLabel(report.status),
-                      style: TextStyle(
-                        color: rejected
-                            ? colors.onErrorContainer
-                            : colors.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Text(
+                        report.strikeIssued
+                            ? '${strings.dataLabel(report.status)} · ${strings.t('strikeIssued')}'
+                            : strings.dataLabel(report.status),
+                        style: TextStyle(
+                          color: rejected
+                              ? colors.onErrorContainer
+                              : colors.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
+            if (report.strikeIssued)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => openReportingStatus(
+                    context,
+                    widget.reporter,
+                    widget.reportRepository,
+                  ),
+                  child: Text(strings.t('reportingStatus')),
+                ),
+              ),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),

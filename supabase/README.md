@@ -114,6 +114,13 @@ Run `202612080018_always_show_rewards_leaderboard.sql` after it if migration
 017 was already applied. It removes the old opt-in setting and adds profile
 photos and equipped frames to leaderboard results.
 
+Run `202612090019_add_reporting_strikes.sql` after rewards setup. It adds
+private reporting strikes, review requests, Inbox notices, and server-side
+enforcement of temporary submission pauses.
+
+Run `202612090020_paginate_reports.sql` next. It adds server-side report
+filtering, pagination, and dashboard totals.
+
 ## Run Flutter with Supabase
 
 ```shell

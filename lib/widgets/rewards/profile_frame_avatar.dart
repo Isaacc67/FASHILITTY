@@ -57,64 +57,76 @@ class _ProfileFramePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = math.min(size.width, size.height) / 2 - 4;
+    final extent = math.min(size.width, size.height) / 2;
+    final radius = extent * .83;
     final colors = switch (frameId) {
-      'contributor' => [const Color(0xFF4E9D3A), const Color(0xFFA8ED79)],
-      'champion' => [const Color(0xFF7B8794), const Color(0xFFE8EEF3)],
-      'hero' => [const Color(0xFFD69A12), const Color(0xFFFFDC68)],
-      _ => [colorScheme.primary, colorScheme.secondary],
+      'contributor' => [
+        const Color(0xFF176354),
+        const Color(0xFF9FF0CB),
+        const Color(0xFF287A65),
+      ],
+      'champion' => [
+        const Color(0xFF445EA1),
+        const Color(0xFFD2DDFF),
+        const Color(0xFF657FCE),
+      ],
+      'hero' => [
+        const Color(0xFF9A581F),
+        const Color(0xFFFFE6A1),
+        const Color(0xFFD38B37),
+      ],
+      _ => [
+        const Color(0xFF467631),
+        const Color(0xFFDAF5A8),
+        const Color(0xFF78A747),
+      ],
     };
-    final outer = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
-      ..shader = SweepGradient(colors: colors)
-          .createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawCircle(center, radius - 2, outer);
+    final ring = Rect.fromCircle(center: center, radius: radius);
     canvas.drawCircle(
       center,
-      radius - 8,
+      radius,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = colors.first.withValues(alpha: 0.65),
+        ..strokeWidth = extent * .21
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ).createShader(ring),
+    );
+    canvas.drawCircle(
+      center,
+      radius + extent * .13,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = colors.last,
     );
 
-    if (frameId == 'contributor') {
-      _drawOrbitDots(canvas, center, radius, colors.first, 10, 2.8);
-    } else if (frameId == 'champion') {
-      _drawOrbitDots(canvas, center, radius, colors.first, 8, 3.4);
-    } else if (frameId == 'hero') {
-      for (var index = 0; index < 12; index++) {
-        final angle = index * math.pi * 2 / 12;
-        final start =
-            center + Offset(math.cos(angle), math.sin(angle)) * radius;
-        final end =
-            center + Offset(math.cos(angle), math.sin(angle)) * (radius + 4);
-        canvas.drawLine(
-          start,
-          end,
-          Paint()
-            ..color = colors.first
-            ..strokeWidth = 2.4
-            ..strokeCap = StrokeCap.round,
-        );
-      }
-    }
-  }
-
-  void _drawOrbitDots(
-    Canvas canvas,
-    Offset center,
-    double radius,
-    Color color,
-    int count,
-    double dotRadius,
-  ) {
-    for (var index = 0; index < count; index++) {
-      final angle = index * math.pi * 2 / count;
-      final position =
-          center + Offset(math.cos(angle), math.sin(angle)) * (radius - 2);
-      canvas.drawCircle(position, dotRadius, Paint()..color = color);
+    final ornaments = switch (frameId) {
+      'hero' => 8,
+      'champion' => 4,
+      'contributor' => 4,
+      _ => 2,
+    };
+    for (var index = 0; index < ornaments; index++) {
+      final angle = -math.pi / 2 + index * 2 * math.pi / ornaments;
+      final point = center + Offset(math.cos(angle), math.sin(angle)) * radius;
+      final size = extent * (frameId == 'hero' && index.isEven ? .17 : .12);
+      final ornament = Path()
+        ..moveTo(point.dx, point.dy - size)
+        ..lineTo(point.dx + size * .8, point.dy)
+        ..lineTo(point.dx, point.dy + size)
+        ..lineTo(point.dx - size * .8, point.dy)
+        ..close();
+      canvas.drawPath(ornament, Paint()..color = colors[1]);
+      canvas.drawPath(
+        ornament,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Color.lerp(colors.first, colorScheme.onSurface, .25)!,
+      );
     }
   }
 

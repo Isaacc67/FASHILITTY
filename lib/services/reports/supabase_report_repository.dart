@@ -9,6 +9,7 @@ import '../../models/app_notification.dart';
 import '../../models/maintenance_report.dart';
 import '../../models/report_comment.dart';
 import '../../models/report_event.dart';
+import '../../models/reporting_status.dart';
 import 'report_repository.dart';
 
 class SupabaseReportRepository implements ReportRepository {
@@ -20,25 +21,109 @@ class SupabaseReportRepository implements ReportRepository {
       '*, assigned_technician:technicians!reports_assigned_technician_id_fkey(full_name, specialty)';
 
   @override
-  Future<List<MaintenanceReport>> fetchReports(AppUser user) async {
-    try {
-      final query = _client.from('reports').select(_reportSelect);
-      final rows =
-          await (user.role == UserRole.reporter
-                  ? query.eq('reporter_id', user.id)
-                  : query)
-              .order('created_at', ascending: false)
-              .timeout(const Duration(seconds: 12));
-      return rows.map(_mapReport).toList();
-    } on http.ClientException {
-      throw const ReportConnectionException();
-    } on TimeoutException {
-      throw const ReportConnectionException();
-    } on supabase.PostgrestException catch (error) {
-      throw ReportRepositoryException(error.message);
-    }
-  }
+  Future<ReportPage> fetchReportPage(
+    AppUser user,
+    ReportQuery query, {
+    int? before,
+  }) => _reportRequest(() async {
+    final request = _client
+        .rpc(
+          'list_report_page',
+          params: {
+            'status_filter': query.status == null
+                ? null
+                : _databaseValue(query.status!),
+            'priority_filter': query.priority == null
+                ? null
+                : _databaseValue(query.priority!),
+            'category_filter': query.category,
+            'technician_filter': query.technician,
+            'escalated_only': query.escalatedOnly,
+            'search_term': query.search.trim(),
+            'before_number': before,
+          },
+        )
+        .select(_reportSelect);
+    final rows = await request
+        .order('report_number', ascending: false)
+        .limit(reportPageSize + 1);
+    final reports = rows.take(reportPageSize).map(_mapReport).toList();
+    return ReportPage(
+      reports,
+      nextCursor: rows.length > reportPageSize ? reports.last.number : null,
+    );
+  });
 
+  @override
+  Future<MaintenanceReport?> fetchReport(AppUser user, String reportId) =>
+      _reportRequest(() async {
+        final request = _client
+            .from('reports')
+            .select(_reportSelect)
+            .eq('id', reportId);
+        final row =
+            await (user.role == UserRole.reporter
+                    ? request.eq('reporter_id', user.id)
+                    : request)
+                .maybeSingle();
+        return row == null ? null : _mapReport(row);
+      });
+
+  @override
+  Future<ReportSummary> fetchReportSummary(AppUser admin) => _reportRequest(
+    () async {
+      final row =
+          await _client.rpc('get_admin_report_summary') as Map<String, dynamic>;
+      return ReportSummary(
+        total: row['total'] as int,
+        open: row['open'] as int,
+        resolved: row['resolved'] as int,
+        escalated: row['escalated'] as int,
+        categories: (row['categories'] as List).cast<String>(),
+      );
+    },
+  );
+
+  @override
+  Future<ReporterIdentity?> fetchReporterIdentity(
+    AppUser admin,
+    String reporterId,
+  ) => _reportRequest(() async {
+    if (admin.role != UserRole.administrator) return null;
+    final row = await _client
+        .from('profiles')
+        .select('full_name,institutional_id')
+        .eq('id', reporterId)
+        .maybeSingle();
+    return row == null
+        ? null
+        : ReporterIdentity(
+            row['full_name'] as String,
+            row['institutional_id'] as String,
+          );
+  });
+
+  @override
+  Future<List<MaintenanceReport>> fetchReports(AppUser user) =>
+      _reportRequest(() async {
+        // The technician workload view needs assignments outside the dashboard page.
+        const batchSize = 500;
+        final reports = <MaintenanceReport>[];
+        int? before;
+        while (true) {
+          var query = _client.from('reports').select(_reportSelect);
+          if (user.role == UserRole.reporter) {
+            query = query.eq('reporter_id', user.id);
+          }
+          if (before != null) query = query.lt('report_number', before);
+          final rows = await query
+              .order('report_number', ascending: false)
+              .limit(batchSize);
+          reports.addAll(rows.map(_mapReport));
+          if (rows.length < batchSize) return reports;
+          before = rows.last['report_number'] as int;
+        }
+      });
   @override
   Future<MaintenanceReport> createReport({
     required AppUser reporter,
@@ -100,6 +185,11 @@ class SupabaseReportRepository implements ReportRepository {
       throw const ReportConnectionException();
     } on supabase.PostgrestException catch (error) {
       await _removeUnattachedEvidence(uploadedPath);
+      if (error.message == 'reporting_suspended') {
+        throw ReportingSuspendedException(
+          DateTime.tryParse(error.details?.toString() ?? ''),
+        );
+      }
       throw ReportRepositoryException(error.message);
     }
   }
@@ -239,6 +329,19 @@ class SupabaseReportRepository implements ReportRepository {
   @override
   Future<List<AppNotification>> fetchNotifications(AppUser user) async {
     try {
+      if (user.role == UserRole.reporter) {
+        try {
+          await _client
+              .rpc('sync_reporting_notices')
+              .timeout(const Duration(seconds: 5));
+        } on supabase.PostgrestException {
+          // Existing Inbox entries remain available if sync fails.
+        } on TimeoutException {
+          // A later refresh can still deliver the expiry notice.
+        } on http.ClientException {
+          // The regular Inbox query handles connection errors as usual.
+        }
+      }
       final rows = await _client
           .from('app_notifications')
           .select(
@@ -260,6 +363,10 @@ class SupabaseReportRepository implements ReportRepository {
               : _displayValue(data['status'] as String),
           actorName: data['actor_name'] as String?,
           commentBody: data['comment_body'] as String?,
+          moderationReason: data['moderation_reason'] as String?,
+          moderationDeadline: DateTime.tryParse(
+            data['moderation_deadline']?.toString() ?? '',
+          ),
           readAt: row['read_at'] == null
               ? null
               : DateTime.parse(row['read_at'] as String).toLocal(),
@@ -283,6 +390,65 @@ class SupabaseReportRepository implements ReportRepository {
       throw ReportRepositoryException(error.message);
     }
   }
+
+  Future<T> _reportRequest<T>(Future<T> Function() run) async {
+    try {
+      return await run().timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      throw const ReportConnectionException();
+    } on http.ClientException {
+      throw const ReportConnectionException();
+    } on supabase.PostgrestException catch (error) {
+      throw ReportRepositoryException(error.message);
+    }
+  }
+
+  @override
+  Future<ReportingStatus> fetchReportingStatus(
+    AppUser user, {
+    String? reportId,
+  }) => _reportRequest(() async {
+    final response = await _client.rpc(
+      'get_reporting_status',
+      params: {'target_report': reportId},
+    );
+    return ReportingStatus.fromJson(response as Map<String, dynamic>);
+  });
+
+  @override
+  Future<MaintenanceReport> moderateReport({
+    required AppUser admin,
+    required MaintenanceReport report,
+    required StrikeAction action,
+    required String reason,
+  }) => _reportRequest(() async {
+    await _client.rpc(
+      'admin_moderate_report',
+      params: {
+        'target_report': report.databaseId,
+        'action': action.name,
+        'decision_reason': reason,
+      },
+    );
+    final row = await _client
+        .from('reports')
+        .select(_reportSelect)
+        .eq('id', report.databaseId!)
+        .single();
+    return _mapReport(row);
+  });
+
+  @override
+  Future<void> requestStrikeReview(
+    AppUser user,
+    String reportId,
+    String reason,
+  ) => _reportRequest<void>(() async {
+    await _client.rpc(
+      'request_strike_review',
+      params: {'target_report': reportId, 'explanation': reason},
+    );
+  });
 
   ReportComment _mapComment(Map<String, dynamic> row) {
     final author = row['author'] as Map<String, dynamic>?;
@@ -322,6 +488,7 @@ class SupabaseReportRepository implements ReportRepository {
           ? null
           : DateTime.parse(row['due_at'] as String).toLocal(),
       isEscalated: row['is_escalated'] as bool? ?? false,
+      strikeIssued: row['strike_issued'] as bool? ?? false,
     );
   }
 

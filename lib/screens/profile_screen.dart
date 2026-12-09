@@ -15,6 +15,7 @@ import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import 'language_appearance_screen.dart';
 import 'rewards_screen.dart';
+import 'reporting_status_screen.dart';
 import 'inbox_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -210,6 +211,13 @@ class ProfileScreen extends StatelessWidget {
             label: strings.changePassword,
             onTap: () => _openChangePassword(context),
           ),
+          if (user.role == UserRole.reporter)
+            ProfileMenuTile(
+              key: const Key('reporting-status-menu'),
+              icon: Icons.shield_outlined,
+              label: strings.t('reportingStatus'),
+              onTap: () => openReportingStatus(context, user, reportRepository),
+            ),
           if (user.role == UserRole.reporter)
             ProfileMenuTile(
               icon: Icons.info_outline_rounded,

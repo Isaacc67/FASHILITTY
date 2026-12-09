@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -15,49 +17,60 @@ import 'inbox_screen.dart';
 import 'profile_screen.dart';
 import 'report_status.dart';
 import 'rewards_screen.dart';
+import 'reporting_status_screen.dart';
 
 class ReporterHomeScreen extends StatefulWidget {
   const ReporterHomeScreen({
-    required this.reports,
     required this.reportRepository,
     required this.user,
     required this.rewardsRepository,
     required this.onLogout,
     this.reportDraftStore,
     this.reportHistoryStore,
-    this.initiallyOffline = false,
-    this.initialHistoryRefresh,
     super.key,
   });
 
-  final List<MaintenanceReport> reports;
   final ReportRepository reportRepository;
   final AppUser user;
   final RewardsRepository rewardsRepository;
   final VoidCallback onLogout;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
-  final bool initiallyOffline;
-  final DateTime? initialHistoryRefresh;
 
   @override
   State<ReporterHomeScreen> createState() => _ReporterHomeScreenState();
 }
 
 class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
-  String _filter = 'All';
+  String _filter = 'Open';
+  String _search = '';
+  Timer? _searchDelay;
+  final _reports = <MaintenanceReport>[];
+  int? _nextCursor;
+  bool _loadError = false;
   int _selectedTab = 0;
   int _unreadCount = 0;
   int _inboxVersion = 0;
   bool _isRefreshing = false;
+  bool _checkingReportingStatus = false;
   int _reportsVersion = 0;
-  late bool _offline = widget.initiallyOffline;
-  late DateTime? _lastRefreshedAt = widget.initialHistoryRefresh;
+  bool _offline = false;
+  DateTime? _lastRefreshedAt;
+
+  ReportQuery get _query =>
+      ReportQuery(status: _filter == 'All' ? null : _filter, search: _search);
 
   @override
   void initState() {
     super.initState();
+    _refreshReports();
     _loadUnreadCount();
+  }
+
+  @override
+  void dispose() {
+    _searchDelay?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadUnreadCount() async {
@@ -76,6 +89,47 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
   }
 
   Future<void> _createReport() async {
+    if (_checkingReportingStatus) return;
+    setState(() => _checkingReportingStatus = true);
+    DateTime? suspendedUntil;
+    try {
+      final status = await widget.reportRepository.fetchReportingStatus(
+        widget.user,
+      );
+      suspendedUntil = status.suspendedUntil;
+    } on ReportRepositoryException {
+      // The form can still open offline for drafting. The server checks submission.
+    } finally {
+      if (mounted) setState(() => _checkingReportingStatus = false);
+    }
+    if (!mounted) return;
+    if (suspendedUntil != null && suspendedUntil.isAfter(DateTime.now())) {
+      final strings = AppLocalizations.of(context);
+      final message = strings.t('reportingPausedUntil', {
+        'date': formatReportingDate(context, suspendedUntil),
+      });
+      final openStatus = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(strings.t('suspensionStarted')),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(strings.close),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(strings.t('reportingStatus')),
+            ),
+          ],
+        ),
+      );
+      if (openStatus == true && mounted) {
+        openReportingStatus(context, widget.user, widget.reportRepository);
+      }
+      return;
+    }
     final report = await Navigator.push<MaintenanceReport>(
       context,
       MaterialPageRoute(
@@ -87,23 +141,19 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
       ),
     );
     if (report == null || !mounted) return;
-    setState(() {
-      _reportsVersion++;
-      widget.reports.removeWhere((item) => item.id == report.id);
-      widget.reports.insert(0, report);
-    });
     try {
       await widget.reportHistoryStore?.save(widget.user.id, report);
     } on Exception {
       // The cloud submission is already confirmed.
     }
     if (!mounted) return;
+    _refreshReports();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(AppLocalizations.of(context).t('reportAdded'))),
     );
   }
 
-  Future<void> _openReport(MaintenanceReport report) async {
+  Future<void> _openReport(MaintenanceReport report, {bool? offline}) async {
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -111,7 +161,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
           report: report,
           reporter: widget.user,
           reportRepository: widget.reportRepository,
-          offline: _offline,
+          offline: offline ?? _offline,
         ),
       ),
     );
@@ -119,43 +169,96 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
     await _refreshReports();
   }
 
-  Future<void> _refreshReports() async {
-    if (_isRefreshing) return;
-    _isRefreshing = true;
-    final version = _reportsVersion;
+  Future<void> _refreshReports({bool more = false}) async {
+    _searchDelay?.cancel();
+    final cursor = more ? _nextCursor : null;
+    if (more && (_isRefreshing || cursor == null)) return;
+    final version = ++_reportsVersion;
+    final query = _query;
+    setState(() {
+      _isRefreshing = true;
+      _loadError = false;
+      if (!more) _nextCursor = null;
+    });
     try {
-      final refreshed = await widget.reportRepository.fetchReports(widget.user);
+      final page = await widget.reportRepository.fetchReportPage(
+        widget.user,
+        query,
+        before: cursor,
+      );
       if (!mounted || version != _reportsVersion) return;
       setState(() {
+        if (!more) _reports.clear();
+        _reports.addAll(page.reports);
+        _nextCursor = page.nextCursor;
         _offline = false;
-        widget.reports
-          ..clear()
-          ..addAll(refreshed);
       });
       try {
-        final refreshedAt = await widget.reportHistoryStore?.replace(
+        final time = await widget.reportHistoryStore?.replace(
           widget.user.id,
-          refreshed,
+          page.reports,
+          merge:
+              more ||
+              query.status != null ||
+              query.search.trim().isNotEmpty ||
+              page.nextCursor != null,
         );
-        if (mounted && refreshedAt != null) {
-          setState(() => _lastRefreshedAt = refreshedAt);
+        if (mounted && version == _reportsVersion && time != null) {
+          setState(() => _lastRefreshedAt = time);
         }
       } on Exception {
-        // Keep the fresh results visible if the device cache is unavailable.
+        // The fetched page is still available in memory.
       }
     } on ReportConnectionException {
-      if (mounted) setState(() => _offline = true);
-    } catch (_) {
-      if (!mounted) return;
-      final strings = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(strings.t('reportRefreshError'))),
-        );
+      ReportHistorySnapshot? cached;
+      try {
+        cached = await widget.reportHistoryStore?.load(widget.user.id);
+      } on Exception {
+        // Keep any already loaded reports if the cache fails.
+      }
+      if (!mounted || version != _reportsVersion) return;
+      setState(() {
+        _offline = true;
+        _nextCursor = null;
+        if (cached != null && cached.reports.isNotEmpty) {
+          _reports
+            ..clear()
+            ..addAll(cached.reports);
+          _lastRefreshedAt = cached.lastRefreshedAt;
+        }
+      });
+    } on ReportRepositoryException {
+      if (mounted && version == _reportsVersion) {
+        setState(() => _loadError = true);
+      }
     } finally {
-      _isRefreshing = false;
+      if (mounted && version == _reportsVersion) {
+        setState(() => _isRefreshing = false);
+      }
     }
+  }
+
+  void _setFilter(String filter) {
+    if (filter == _filter) return;
+    setState(() {
+      _filter = filter;
+      if (!_offline) _reports.clear();
+      _nextCursor = null;
+    });
+    _refreshReports();
+  }
+
+  void _searchChanged(String value) {
+    _searchDelay?.cancel();
+    _reportsVersion++;
+    setState(() {
+      _search = value;
+      if (!_offline) _reports.clear();
+      _nextCursor = null;
+      _isRefreshing = true;
+      _loadError = false;
+    });
+    _searchDelay = Timer(const Duration(milliseconds: 300), _refreshReports);
   }
 
   void _openProfile() {
@@ -176,14 +279,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
     final colors = Theme.of(context).colorScheme;
     final lastRefresh = _lastRefreshedAt?.toLocal();
     final materialStrings = MaterialLocalizations.of(context);
-    final displayedReports = widget.reports.where((report) {
-      return switch (_filter) {
-        'Open' => report.status != 'Resolved' && report.status != 'Rejected',
-        'Resolved' => report.status == 'Resolved',
-        'Rejected' => report.status == 'Rejected',
-        _ => true,
-      };
-    }).toList();
+    final displayedReports = _reports.where(_query.matches);
 
     return FloatingNavigationShell(
       navigationBar: _ReportsNavigation(
@@ -252,8 +348,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                               label: Text(strings.dataLabel(filter)),
                               selected: _filter == filter,
                               showCheckmark: false,
-                              onSelected: (_) =>
-                                  setState(() => _filter = filter),
+                              onSelected: (_) => _setFilter(filter),
                               labelStyle: TextStyle(
                                 color: colors.onPrimaryContainer,
                                 fontWeight: FontWeight.w700,
@@ -268,8 +363,26 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                             ),
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        key: const Key('reporter-report-search'),
+                        onChanged: _searchChanged,
+                        decoration: InputDecoration(
+                          hintText: strings.t('search'),
+                          prefixIcon: const Icon(Icons.search_rounded),
+                        ),
+                      ),
                       const SizedBox(height: 18),
-                      if (displayedReports.isEmpty)
+                      if (_isRefreshing) const LinearProgressIndicator(),
+                      if (_loadError)
+                        TextButton(
+                          onPressed: () =>
+                              _refreshReports(more: _nextCursor != null),
+                          child: Text(strings.t('retry')),
+                        ),
+                      if (displayedReports.isEmpty &&
+                          !_isRefreshing &&
+                          !_loadError)
                         Container(
                           padding: const EdgeInsets.all(24),
                           decoration: BoxDecoration(
@@ -278,7 +391,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                           ),
                           child: Text(
                             strings.t(
-                              _offline && widget.reports.isEmpty
+                              _offline && _reports.isEmpty
                                   ? 'noCachedReports'
                                   : 'noReportsFilter',
                             ),
@@ -294,6 +407,13 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                         ),
                         const SizedBox(height: 14),
                       ],
+                      if (_nextCursor != null && !_loadError)
+                        OutlinedButton(
+                          onPressed: _isRefreshing
+                              ? null
+                              : () => _refreshReports(more: true),
+                          child: Text(strings.t('loadMoreReports')),
+                        ),
                     ],
                   ),
                 ),
@@ -314,7 +434,9 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                       ),
                       const Spacer(),
                       ElevatedButton.icon(
-                        onPressed: _createReport,
+                        onPressed: _checkingReportingStatus
+                            ? null
+                            : _createReport,
                         icon: const Icon(Icons.add_rounded, size: 26),
                         label: Text(strings.t('newReport')),
                         style: ElevatedButton.styleFrom(
@@ -336,6 +458,7 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
             user: widget.user,
             reportRepository: widget.reportRepository,
             embedded: true,
+            onOpenReport: (report) => _openReport(report, offline: false),
             onUnreadChanged: (count) {
               if (mounted && count != _unreadCount) {
                 setState(() => _unreadCount = count);
@@ -478,6 +601,11 @@ class _ReportCard extends StatelessWidget {
                           status: report.status,
                         ),
                         _ReportPill(label: strings.dataLabel(report.priority)),
+                        if (report.strikeIssued)
+                          _ReportPill(
+                            label: strings.t('strikeIssued'),
+                            status: report.status,
+                          ),
                       ],
                     ),
                   ],

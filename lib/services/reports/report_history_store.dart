@@ -12,7 +12,11 @@ class ReportHistorySnapshot {
 
 abstract interface class ReportHistoryStore {
   Future<ReportHistorySnapshot> load(String reporterId);
-  Future<DateTime> replace(String reporterId, List<MaintenanceReport> reports);
+  Future<DateTime> replace(
+    String reporterId,
+    List<MaintenanceReport> reports, {
+    bool merge = false,
+  });
   Future<void> save(String reporterId, MaintenanceReport report);
 }
 
@@ -28,7 +32,7 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
 
   Future<Database> _open() async => openDatabase(
     path.join(await getDatabasesPath(), 'reporter_history.db'),
-    version: 2,
+    version: 3,
     onCreate: (db, _) async {
       await db.execute('''
       CREATE TABLE report_history (
@@ -47,6 +51,7 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
         evidence_path TEXT,
         due_at INTEGER,
         is_escalated INTEGER NOT NULL,
+        strike_issued INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (reporter_id, database_id)
       )
     ''');
@@ -54,6 +59,11 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
     },
     onUpgrade: (db, oldVersion, _) async {
       if (oldVersion < 2) await db.execute(_createRefreshTable);
+      if (oldVersion < 3) {
+        await db.execute(
+          'ALTER TABLE report_history ADD COLUMN strike_issued INTEGER NOT NULL DEFAULT 0',
+        );
+      }
     },
   );
 
@@ -87,15 +97,22 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
   @override
   Future<DateTime> replace(
     String reporterId,
-    List<MaintenanceReport> reports,
-  ) async {
+    List<MaintenanceReport> reports, {
+    bool merge = false,
+  }) async {
     final db = await _open();
     final refreshedAt = DateTime.now();
     final batch = db.batch();
-    batch.delete(_table, where: 'reporter_id = ?', whereArgs: [reporterId]);
+    if (!merge) {
+      batch.delete(_table, where: 'reporter_id = ?', whereArgs: [reporterId]);
+    }
     for (final report in reports) {
       if (report.reporterId == reporterId && report.databaseId != null) {
-        batch.insert(_table, _toRow(reporterId, report));
+        batch.insert(
+          _table,
+          _toRow(reporterId, report),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
     }
     batch.insert(_refreshTable, {
@@ -133,6 +150,7 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
     'evidence_path': report.evidencePath,
     'due_at': report.dueAt?.millisecondsSinceEpoch,
     'is_escalated': report.isEscalated ? 1 : 0,
+    'strike_issued': report.strikeIssued ? 1 : 0,
   };
 
   MaintenanceReport _fromRow(Map<String, Object?> row) {
@@ -155,6 +173,7 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
       evidencePath: row['evidence_path'] as String?,
       dueAt: dueAt == null ? null : DateTime.fromMillisecondsSinceEpoch(dueAt),
       isEscalated: row['is_escalated'] == 1,
+      strikeIssued: row['strike_issued'] == 1,
     );
   }
 }

@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../models/app_notification.dart';
 import '../models/app_user.dart';
+import '../models/maintenance_report.dart';
 import '../services/reports/report_repository.dart';
 import '../widgets/navigation/floating_dashboard_chrome.dart';
+import 'reporting_status_screen.dart';
+import 'report_status.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen({
@@ -13,12 +16,14 @@ class InboxScreen extends StatefulWidget {
     super.key,
     this.embedded = false,
     this.onUnreadChanged,
+    this.onOpenReport,
   });
 
   final AppUser user;
   final ReportRepository reportRepository;
   final bool embedded;
   final ValueChanged<int>? onUnreadChanged;
+  final Future<void> Function(MaintenanceReport)? onOpenReport;
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -30,6 +35,40 @@ class _InboxScreenState extends State<InboxScreen> {
   bool _unreadOnly = false;
   AppNotification? _selectedNotification;
   String? _error;
+  bool _openingReport = false;
+
+  Future<void> _openReport(String id) async {
+    if (_openingReport) return;
+    setState(() => _openingReport = true);
+    try {
+      final report = await widget.reportRepository.fetchReport(widget.user, id);
+      if (!mounted) return;
+      if (report == null) {
+        _showError(AppLocalizations.of(context).t('linkedReportUnavailable'));
+        return;
+      }
+      final open = widget.onOpenReport;
+      if (open != null) {
+        await open(report);
+      } else {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => ReportStatusScreen(
+              report: report,
+              reporter: widget.user,
+              reportRepository: widget.reportRepository,
+            ),
+          ),
+        );
+      }
+    } on ReportRepositoryException {
+      if (mounted) {
+        _showError(AppLocalizations.of(context).t('linkedReportError'));
+      }
+    } finally {
+      if (mounted) setState(() => _openingReport = false);
+    }
+  }
 
   int get _unreadCount =>
       _notifications.where((notification) => !notification.isRead).length;
@@ -118,6 +157,20 @@ class _InboxScreenState extends State<InboxScreen> {
         notification: selectedNotification,
         embedded: widget.embedded,
         onBack: () => setState(() => _selectedNotification = null),
+        onOpenReport:
+            selectedNotification.reportDatabaseId != null &&
+                (widget.onOpenReport != null ||
+                    widget.user.role == UserRole.reporter)
+            ? () => _openReport(selectedNotification.reportDatabaseId!)
+            : null,
+        openingReport: _openingReport,
+        onOpenReportingStatus: widget.user.role == UserRole.reporter
+            ? () => openReportingStatus(
+                context,
+                widget.user,
+                widget.reportRepository,
+              )
+            : null,
       );
       return widget.embedded ? detail : Scaffold(body: detail);
     }
@@ -356,11 +409,17 @@ class _NotificationDetail extends StatelessWidget {
     required this.notification,
     required this.embedded,
     required this.onBack,
+    this.onOpenReportingStatus,
+    this.onOpenReport,
+    required this.openingReport,
   });
 
   final AppNotification notification;
   final bool embedded;
   final VoidCallback onBack;
+  final VoidCallback? onOpenReportingStatus;
+  final VoidCallback? onOpenReport;
+  final bool openingReport;
 
   @override
   Widget build(BuildContext context) {
@@ -495,6 +554,21 @@ class _NotificationDetail extends StatelessWidget {
                     label: strings.t('from'),
                     value: notification.actorName!,
                   ),
+                if (notification.moderationReason case final reason?)
+                  _NotificationDetailRow(
+                    label: strings.t('strikeReasonHint'),
+                    value: reason,
+                  ),
+                if (notification.moderationDeadline case final deadline?)
+                  _NotificationDetailRow(
+                    label: strings.t(
+                      notification.type == 'suspension_started' ||
+                              notification.type == 'suspension_ended'
+                          ? 'reportingResumeDate'
+                          : 'strikeExpiryDate',
+                    ),
+                    value: formatReportingDate(context, deadline),
+                  ),
                 _NotificationDetailRow(
                   label: strings.t('received'),
                   value: _formatNotificationDate(notification.createdAt),
@@ -502,6 +576,22 @@ class _NotificationDetail extends StatelessWidget {
               ],
             ),
           ),
+          if (_moderationTitle(notification.type) != null &&
+              onOpenReportingStatus != null)
+            TextButton(
+              onPressed: onOpenReportingStatus,
+              child: Text(strings.t('reportingStatus')),
+            ),
+          if (onOpenReport != null) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const Key('inbox-view-report'),
+              onPressed: openingReport ? null : onOpenReport,
+              child: Text(
+                strings.t(openingReport ? 'openingReport' : 'viewReport'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -552,6 +642,17 @@ class _NotificationPresentation {
   final bool isAlert;
 }
 
+String? _moderationTitle(String type) => switch (type) {
+  'strike_issued' => 'strikeIssued',
+  'strike_final_warning' => 'strikeFinalWarning',
+  'strike_overturned' => 'strikeOverturned',
+  'strike_reviewed' => 'strikeUpheld',
+  'strike_appealed' => 'strikeReviewRequested',
+  'suspension_started' => 'suspensionStarted',
+  'suspension_ended' => 'suspensionEnded',
+  _ => null,
+};
+
 _NotificationPresentation _notificationPresentation(
   AppNotification notification,
   AppLocalizations strings,
@@ -561,6 +662,18 @@ _NotificationPresentation _notificationPresentation(
       ? ''
       : strings.dataLabel(notification.status!);
   final actor = notification.actorName ?? 'FASHILITTY';
+  final moderationTitle = _moderationTitle(notification.type);
+  if (moderationTitle != null) {
+    return _NotificationPresentation(
+      title: strings.t(moderationTitle),
+      body: strings.t('${moderationTitle}Body', {'report': report}),
+      icon: Icons.shield_outlined,
+      isAlert:
+          notification.type == 'strike_issued' ||
+          notification.type == 'strike_final_warning' ||
+          notification.type == 'suspension_started',
+    );
+  }
   final titleKey = switch (notification.type) {
     'new_report' => 'newReportNotification',
     'new_comment' => 'newCommentNotification',

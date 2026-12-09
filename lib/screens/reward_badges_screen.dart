@@ -56,11 +56,16 @@ class RewardBadgesScreen extends StatelessWidget {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: achievements.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                mainAxisExtent: 224,
+                mainAxisExtent:
+                    224 +
+                    (MediaQuery.textScalerOf(context).scale(90) - 90).clamp(
+                      0,
+                      double.infinity,
+                    ),
               ),
               itemBuilder: (context, index) =>
                   RewardAchievementCard(achievement: achievements[index]),

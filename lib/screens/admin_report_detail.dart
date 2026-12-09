@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/reporting_status.dart';
+import 'reporting_status_screen.dart';
+
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/maintenance_report.dart';
@@ -37,6 +40,15 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
   bool _commentsLoading = true;
   bool _eventsLoading = true;
   bool _postingComment = false;
+  bool _moderating = false;
+  late final Future<ReporterIdentity?> _reporterIdentity =
+      _loadReporterIdentity();
+
+  Future<ReporterIdentity?> _loadReporterIdentity() async {
+    final id = _report.reporterId;
+    if (id == null) return null;
+    return widget.reportRepository.fetchReporterIdentity(widget.admin, id);
+  }
 
   bool get _isClosed =>
       _report.status == 'Resolved' || _report.status == 'Rejected';
@@ -228,6 +240,63 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
     );
   }
 
+  Future<void> _moderate() async {
+    final id = _report.databaseId;
+    if (id == null || _moderating) return;
+    final strings = AppLocalizations.of(context);
+    setState(() => _moderating = true);
+    try {
+      final status = await widget.reportRepository.fetchReportingStatus(
+        widget.admin,
+        reportId: id,
+      );
+      if (!mounted) return;
+      final strike = status.strikes.firstOrNull;
+      StrikeAction? action = StrikeAction.issue;
+      if (strike != null) {
+        action = await showDialog<StrikeAction>(
+          context: context,
+          builder: (context) => _StrikeReviewDialog(strike: strike),
+        );
+      }
+      if (!mounted || action == null) return;
+      final title = switch (action) {
+        StrikeAction.issue => 'flagFalseReport',
+        StrikeAction.uphold => 'upholdStrike',
+        StrikeAction.overturn => 'overturnStrike',
+      };
+      final consequence = switch (action) {
+        StrikeAction.issue when status.suspendedUntil != null =>
+          'strikeAlreadyPaused',
+        StrikeAction.issue when status.activeCount >= 2 =>
+          'strikePausesReporting',
+        StrikeAction.issue => 'strikeAddsWarning',
+        StrikeAction.uphold => 'strikeUpholdHelp',
+        StrikeAction.overturn => 'strikeOverturnHelp',
+      };
+      final reason = await askReportingReason(
+        context,
+        title: strings.t(title),
+        hint: strings.t('strikeReasonHint'),
+        consequence: strings.t(consequence),
+      );
+      if (!mounted || reason == null) return;
+      final updated = await widget.reportRepository.moderateReport(
+        admin: widget.admin,
+        report: _report,
+        action: action,
+        reason: reason,
+      );
+      if (!mounted) return;
+      setState(() => _report = updated);
+      await _loadEvents();
+    } on ReportRepositoryException catch (error) {
+      if (mounted) _showError(error.message);
+    } finally {
+      if (mounted) setState(() => _moderating = false);
+    }
+  }
+
   Future<void> _toggleEscalation() async {
     final strings = AppLocalizations.of(context);
     final escalated = !_report.isEscalated;
@@ -379,6 +448,23 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                     ),
                   ],
                   const SizedBox(height: 14),
+                  FutureBuilder<ReporterIdentity?>(
+                    future: _reporterIdentity,
+                    builder: (context, snapshot) {
+                      final identity = snapshot.data;
+                      return _AdminDetailRow(
+                        title: strings.t('reportSubmittedBy'),
+                        value: identity != null
+                            ? '${identity.name} · ${identity.institutionalId}'
+                            : strings.t(
+                                snapshot.connectionState ==
+                                        ConnectionState.waiting
+                                    ? 'reporterLoading'
+                                    : 'reporterUnavailable',
+                              ),
+                      );
+                    },
+                  ),
                   _AdminDetailRow(
                     title: strings.t('submitted'),
                     value: _report.submittedDateLabelFor(
@@ -423,6 +509,19 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (_report.databaseId != null && _report.reporterId != null)
+                  ActionChip(
+                    key: const Key('moderate-report-action'),
+                    avatar: const Icon(Icons.flag_outlined, size: 18),
+                    label: Text(
+                      strings.t(
+                        _report.strikeIssued
+                            ? 'reviewStrike'
+                            : 'flagFalseReport',
+                      ),
+                    ),
+                    onPressed: _moderating ? null : _moderate,
+                  ),
                 if (!_isClosed) ...[
                   ActionChip(
                     key: const Key('escalate-report-action'),
@@ -445,7 +544,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                     label: Text(strings.t('rejectReport')),
                     onPressed: _rejectReport,
                   ),
-                ] else
+                ] else if (!_report.strikeIssued)
                   ActionChip(
                     key: const Key('reopen-report-action'),
                     avatar: const Icon(Icons.refresh_rounded, size: 18),
@@ -552,6 +651,173 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _StrikeReviewDialog extends StatelessWidget {
+  const _StrikeReviewDialog({required this.strike});
+
+  final ReportStrike strike;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final inactive = !strike.isActive;
+    final expiry = strike.isActive
+        ? strings.t('strikeExpires', {
+            'date': formatReportingDate(context, strike.expiresAt),
+          })
+        : strings.t('strikeExpired');
+    return AlertDialog(
+      scrollable: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: inactive
+                    ? colors.primaryContainer
+                    : colors.errorContainer,
+                foregroundColor: inactive
+                    ? colors.onPrimaryContainer
+                    : colors.onErrorContainer,
+                child: Icon(
+                  strike.overturned ? Icons.check_rounded : Icons.flag_outlined,
+                ),
+              ),
+              IconButton(
+                tooltip: strings.close,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            strings.t(strike.overturned ? 'strikeOverturned' : 'strikeIssued'),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            strike.reportNumber,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!strike.overturned) ...[
+            Text(
+              expiry,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _StrikeReviewNote(
+            label: strings.t('strikeReasonHint'),
+            body: strike.reason,
+          ),
+          if (strike.appealReason case final appeal?) ...[
+            const SizedBox(height: 10),
+            _StrikeReviewNote(
+              label: strings.t(
+                strike.pendingReview
+                    ? 'strikeReviewPending'
+                    : 'strikeAppealHeading',
+              ),
+              body: appeal,
+              highlighted: strike.pendingReview,
+            ),
+          ],
+          if (strike.reviewReason case final decision?) ...[
+            const SizedBox(height: 10),
+            _StrikeReviewNote(
+              label: strings.t('strikeDecisionHeading'),
+              body: decision,
+            ),
+          ],
+        ],
+      ),
+      actionsOverflowButtonSpacing: 8,
+      actions: [
+        if (!strike.overturned) ...[
+          if (strike.pendingReview)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, StrikeAction.uphold),
+              child: Text(strings.t('upholdStrike')),
+            ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(context, StrikeAction.overturn),
+            child: Text(strings.t('overturnStrike')),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StrikeReviewNote extends StatelessWidget {
+  const _StrikeReviewNote({
+    required this.label,
+    required this.body,
+    this.highlighted = false,
+  });
+
+  final String label;
+  final String body;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final foreground = highlighted
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? colors.primaryContainer
+            : colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            body,
+            style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+          ),
+        ],
       ),
     );
   }

@@ -79,11 +79,16 @@ class _RewardFramesScreenState extends State<RewardFramesScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: widget.frames.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
-                childAspectRatio: 0.92,
+                mainAxisExtent:
+                    170 +
+                    (MediaQuery.textScalerOf(context).scale(40) - 40).clamp(
+                      0,
+                      double.infinity,
+                    ),
               ),
               itemBuilder: (context, index) {
                 final frame = widget.frames[index];

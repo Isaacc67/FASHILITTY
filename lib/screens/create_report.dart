@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'reporting_status_screen.dart';
+
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../services/reports/report_draft_store.dart';
@@ -52,6 +54,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   Uint8List? _evidenceBytes;
   String? _evidenceExtension;
   String? _submitError;
+  ReportingSuspendedException? _reportingSuspension;
   String? _photoError;
   bool _validateOnEdit = false;
   bool _isSubmitting = false;
@@ -321,6 +324,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     setState(() {
       _isSubmitting = true;
       _submitError = null;
+      _reportingSuspension = null;
     });
     try {
       final report = await widget.reportRepository.createReport(
@@ -345,6 +349,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         }
       }
       if (mounted) Navigator.pop(context, report);
+    } on ReportingSuspendedException catch (error) {
+      if (mounted) setState(() => _reportingSuspension = error);
     } on ReportEvidenceUploadException {
       if (mounted) setState(() => _photoError = 'reportPhotoUploadError');
     } on ReportConnectionException {
@@ -578,6 +584,23 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(color: colors.error),
                     ),
+                  ),
+                ],
+                if (_reportingSuspension case final suspension?) ...[
+                  const SizedBox(height: 14),
+                  Text(switch (suspension.until) {
+                    final end? => strings.t('reportingPausedUntil', {
+                      'date': formatReportingDate(context, end),
+                    }),
+                    null => strings.t('suspensionStarted'),
+                  }),
+                  TextButton(
+                    onPressed: () => openReportingStatus(
+                      context,
+                      widget.reporter,
+                      widget.reportRepository,
+                    ),
+                    child: Text(strings.t('reportingStatus')),
                   ),
                 ],
                 const SizedBox(height: 34),

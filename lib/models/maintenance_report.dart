@@ -15,6 +15,7 @@ class MaintenanceReport {
     this.evidencePath,
     this.dueAt,
     this.isEscalated = false,
+    this.strikeIssued = false,
   }) : submittedAt = submittedAt ?? DateTime.now();
 
   final String id;
@@ -32,6 +33,10 @@ class MaintenanceReport {
   String? evidencePath;
   DateTime? dueAt;
   bool isEscalated;
+  bool strikeIssued;
+
+  bool get isOpen => status != 'Resolved' && status != 'Rejected';
+  int get number => int.tryParse(id.split('-').last) ?? 0;
 
   MaintenanceReport copy() {
     return MaintenanceReport(
@@ -50,6 +55,7 @@ class MaintenanceReport {
       evidencePath: evidencePath,
       dueAt: dueAt,
       isEscalated: isEscalated,
+      strikeIssued: strikeIssued,
     );
   }
 
