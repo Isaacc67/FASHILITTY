@@ -1,130 +1,74 @@
 # FASHILITTY Supabase setup
 
-## Apply the database migration
+## Database migrations
 
-Open the Supabase SQL Editor and run every file in `migrations/` in filename
-order. If the first migration was already applied, run only the newer files.
+- **New project.** In the Supabase SQL Editor, run every file in `migrations/`
+  once in filename order, from `202611260001` through `202612100023`.
+- **Existing project.** Start with the first migration you have not applied and
+  continue in order. For example, a project up to date through `202612100022`
+  only needs `202612100023`.
 
-## Add a test institutional member
+The full sequence sets up accounts, reports, the technician directory, inboxes,
+rewards, strikes, and the private `profile-images` and `report-images` Storage
+buckets. Historical migrations are part of the upgrade path. The current
+schema has two account roles, reporter and administrator. Technicians are
+directory entries managed by administrators.
 
-Replace the example values with an email address you can access, then run:
+Migration `202612100021` removes the old institutional roster while preserving
+existing Auth accounts, profiles, and roles. Migration `202612100022` adds
+first-time Google profile setup and normalizes names to uppercase. Migration
+`202612100023` restricts report submissions to fields populated by the app,
+checks that photo evidence was uploaded under the reporter's own folder, and
+requires a completed administrator profile for report management.
 
-```sql
-insert into public.institutional_members (
-  institutional_id,
-  full_name,
-  email,
-  account_type,
-  role
-) values (
-  '2414248',
-  'Test Student',
-  'your-email@example.com',
-  'student',
-  'reporter'
-);
-```
+## Student ID sign-in
 
-The registration form must use the same institutional ID and email.
-
-## Deploy authentication functions
-
-Install and authenticate the Supabase CLI, then run from the project root:
+Install and authenticate the Supabase CLI, then deploy the function to the
+project you are configuring. Replace `<project-ref>` with its project reference.
 
 ```shell
-supabase functions deploy login-with-id
+supabase functions deploy login-with-id --project-ref <project-ref>
 ```
 
-The function uses Supabase's automatically injected publishable and secret
-keys. Never add a secret key to the Flutter application.
+Use only the project URL and publishable key in the Flutter configuration.
+The function uses server-side keys injected by Supabase.
 
-## Configure email confirmation redirects
+## Email confirmation and password recovery
 
-In Authentication > URL Configuration, set the Site URL and add an Additional
-Redirect URL with this exact value:
+In **Authentication → URL Configuration**, add this exact URL under the
+allowed redirect URLs. Keep email confirmation enabled.
 
 ```text
 my.edu.tarumt.fashilitty://login-callback/
 ```
 
-Supabase ignores unapproved redirect URLs and falls back to the Site URL, which
-is commonly `http://localhost:3000` on a new project.
+Register a reporter in the app using a full name, a unique seven-digit student
+ID, and an email address you can access. Confirm the email, then sign in with
+the ID and password. The student ID is provided by the reporter. Email
+confirmation verifies access to the email address.
 
-The same redirect URL is used for signup confirmation and password recovery.
+To provision an administrator, a project owner can update the verified
+account's `public.profiles.role` to `administrator` in the SQL Editor.
+Existing staff ID logins continue to work.
 
-## Enable editable profiles and profile photos
+## Google sign-in
 
-Run `202611280005_add_editable_profiles_and_avatars.sql` in the SQL Editor.
-It adds the optional avatar path, permits users to update only their own name
-and avatar path, and creates the private `profile-images` Storage bucket with
-per-user policies.
+Create a Google OAuth **Web application** client. Use the callback URL shown
+in Supabase's Google provider settings as the authorized Google redirect URI.
+Enter the Google client ID and secret in those Supabase settings and enable
+the provider. Add your demo Google account to the consent screen test users
+if the Google app is in testing mode. Keep the mobile redirect URL above on
+the Supabase allowlist. [Supabase Google sign-in setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
 
-## Enable reports and evidence photos
+First-time Google users choose a student ID after authentication. They can
+continue signing in with Google or set a password through the password reset
+flow to use student ID sign-in.
 
-Run `202612020006_create_reports.sql` in the SQL Editor. It creates the
-reports, progress events, row-level access policies, and the private
-`report-images` Storage bucket used by the create-report form.
+## Verify the deployed project
 
-Run `202612020007_add_admin_report_controls.sql` after that migration. It adds
-the secure administrator update function and report comments used by the admin
-report detail screen.
-
-Run `202612020008_expand_admin_workflow.sql` last. It adds due dates, internal
-notes, escalation, request-information and rejection statuses, plus richer
-activity-history records for administrator actions.
-
-Run `202612030009_add_technician_workflow.sql` after it. This adds the secure
-technician job workflow, technician availability updates, and the acknowledged,
-blocked, waiting-for-parts, and waiting-for-access report statuses.
-
-Run `202612030010_create_role_inbox.sql` after it. It creates each user's private
-inbox, read/unread controls, and automatic notifications for report submissions,
-assignments, status changes, escalations, maintenance updates, and comments.
-
-Run `202612030011_merge_technicians_into_admins.sql` after it. This converts
-existing technician accounts to administrators temporarily and enforces the
-two-role account model.
-
-Run `202612040012_make_technicians_managed_records.sql` after it. It creates the
-standalone technician directory managed by administrators, keeps existing
-report assignments, disables obsolete technician login accounts, and removes
-the technician task and inbox functions. Technicians no longer authenticate;
-the only signed-in roles are reporter and administrator.
-
-Run `202612040013_remove_technician_account_remnants.sql` after it. It removes
-the obsolete private-notes column and technician-account notification types,
-then installs the final administrator report-management function.
-
-Run `202612040014_simplify_report_statuses.sql` after it. It converts legacy
-maintenance-only statuses into the five reporter/admin workflow states and
-restricts future updates to those states.
-
-Run `202612040015_remove_mark_all_notifications_read.sql` after it. It removes the
-unused bulk-read inbox function so notifications are acknowledged individually.
-
-Run `202612080016_include_comment_in_notifications.sql` last. New-comment
-notifications will then include the actual submitted comment in inbox details.
-
-Run `202612080017_create_student_rewards.sql` last. It creates the protected
-student point ledger, automatic report rewards, achievements, selectable
-profile frames and the monthly leaderboard. Existing eligible reports
-are credited once when the migration runs.
-
-Run `202612080018_always_show_rewards_leaderboard.sql` after it if migration
-017 was already applied. It removes the old opt-in setting and adds profile
-photos and equipped frames to leaderboard results.
-
-Run `202612090019_add_reporting_strikes.sql` after rewards setup. It adds
-private reporting strikes, review requests, Inbox notices, and server-side
-enforcement of temporary submission pauses.
-
-Run `202612090020_paginate_reports.sql` next. It adds server-side report
-filtering, pagination, and dashboard totals.
-
-## Run Flutter with Supabase
-
-```shell
-flutter run --dart-define-from-file=config/supabase.json
-```
-
-The app requires this configuration and does not contain production mock users.
+On Android, use confirmed reporter and administrator accounts to check your
+demo flows. Sign in with a student ID, submit a report with a photo, then open
+the report as an administrator and change its status. As the reporter, open
+the status notification and confirm the report shows the updated status and
+photo. Also check that email confirmation, password reset, and Google sign-in
+return to the installed app.

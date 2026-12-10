@@ -67,12 +67,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_formError != null) setState(() => _formError = null);
   }
 
-  void _showPreviewMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -153,10 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 10),
             _OrDivider(label: strings.t('or')),
             const SizedBox(height: 18),
-            GoogleAuthButton(
-              onPressed: () =>
-                  _showPreviewMessage(strings.t('googleLoginPreview')),
-            ),
+            GoogleAuthButton(enabled: !_isSubmitting),
           ],
         ),
       ),

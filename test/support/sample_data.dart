@@ -1,4 +1,4 @@
-import '../models/maintenance_report.dart';
+import 'package:tarcare/models/maintenance_report.dart';
 
 final List<MaintenanceReport> sampleReports = [
   MaintenanceReport(

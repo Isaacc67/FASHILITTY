@@ -10,6 +10,7 @@ import '../../widgets/auth/auth_scope.dart';
 import '../admin_dashboard.dart';
 import '../reporter_home.dart';
 import 'reset_password_screen.dart';
+import 'google_profile_screen.dart';
 import 'start_screen.dart';
 
 class AuthGate extends StatelessWidget {
@@ -39,6 +40,7 @@ class AuthGate extends StatelessWidget {
     if (authRepository.isPasswordRecovery) {
       return const ResetPasswordScreen();
     }
+    if (authRepository.needsGoogleProfile) return const GoogleProfileScreen();
     if (user == null) return const StartScreen();
 
     return switch (user.role) {

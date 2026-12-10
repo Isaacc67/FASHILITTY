@@ -209,7 +209,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               AuthTextField(
                 label: strings.t('fullName'),
                 controller: _nameController,
-                textCapitalization: TextCapitalization.words,
+                uppercase: true,
                 textInputAction: TextInputAction.done,
                 onFieldSubmitted: (_) => _save(),
                 onChanged: (_) {

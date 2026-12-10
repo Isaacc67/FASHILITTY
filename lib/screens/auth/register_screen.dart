@@ -108,12 +108,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (_formError != null) setState(() => _formError = null);
   }
 
-  void _showPreviewMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -124,10 +118,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GoogleAuthButton(
-              onPressed: () =>
-                  _showPreviewMessage(strings.t('googleRegisterPreview')),
-            ),
+            GoogleAuthButton(enabled: !_isSubmitting),
             const SizedBox(height: 22),
             Row(
               children: [
@@ -146,8 +137,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             AuthTextField(
               label: strings.t('fullName'),
               controller: _nameController,
-              hintText: strings.t('recordNameHint'),
-              textCapitalization: TextCapitalization.words,
+              uppercase: true,
               textInputAction: TextInputAction.next,
               onChanged: _clearFormError,
               validator: (value) {
@@ -159,12 +149,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             const SizedBox(height: 22),
             AuthTextField(
-              label: strings.t('studentStaffId'),
+              label: strings.t('signupStudentId'),
               controller: _idController,
-              textCapitalization: TextCapitalization.characters,
+              keyboardType: TextInputType.number,
               textInputAction: TextInputAction.next,
-              validator: (value) =>
-                  AuthValidators.institutionalId(value, strings),
+              validator: (value) => AuthValidators.studentId(value, strings),
               onChanged: _clearFormError,
             ),
             const SizedBox(height: 22),

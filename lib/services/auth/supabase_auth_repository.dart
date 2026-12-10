@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../config/app_config.dart';
@@ -11,7 +13,23 @@ class SupabaseAuthRepository extends AuthRepository {
   SupabaseAuthRepository(this._client) {
     _authSubscription = _client.auth.onAuthStateChange.listen(
       _handleAuthStateChange,
-      onError: (_, _) {
+      onError: (Object error, StackTrace _) {
+        if (_googleSignInStarted) {
+          _googleSignInStarted = false;
+          _googleSignInErrorKey = switch (error) {
+            supabase.AuthPKCEGrantCodeExchangeError() =>
+              'googleSignInInterrupted',
+            supabase.AuthException(code: 'access_denied') =>
+              'googleSignInDenied',
+            _ => 'googleSignInCallbackError',
+          };
+          if (error is supabase.AuthException) {
+            final code = error.code;
+            if (code != null && RegExp(r'^[a-z0-9_]{1,64}$').hasMatch(code)) {
+              debugPrint('Google sign-in callback failed with code: $code');
+            }
+          }
+        }
         _isLoading = false;
         notifyListeners();
       },
@@ -24,6 +42,80 @@ class SupabaseAuthRepository extends AuthRepository {
   AppUser? _currentUser;
   bool _isLoading = true;
   bool _isPasswordRecovery = false;
+  bool _needsGoogleProfile = false;
+  bool _googleSignInStarted = false;
+  String? _googleSignInErrorKey;
+
+  bool _hasGoogleIdentity(supabase.User user) {
+    final providers = user.appMetadata['providers'];
+    return user.appMetadata['provider'] == 'google' ||
+        (providers is List && providers.contains('google')) ||
+        (user.identities?.any((identity) => identity.provider == 'google') ??
+            false);
+  }
+
+  @override
+  String? get googleProfileName =>
+      _client.auth.currentUser?.userMetadata?['full_name']?.toString();
+
+  @override
+  bool get needsGoogleProfile => _needsGoogleProfile;
+
+  @override
+  String? get googleSignInErrorKey => _googleSignInErrorKey;
+
+  @override
+  Future<void> signInWithGoogle() async {
+    _googleSignInStarted = true;
+    _googleSignInErrorKey = null;
+    try {
+      final opened = await _client.auth
+          .signInWithOAuth(
+            supabase.OAuthProvider.google,
+            queryParams: const {'prompt': 'select_account'},
+            redirectTo: kIsWeb ? null : AppConfig.authRedirectUrl,
+            authScreenLaunchMode: kIsWeb
+                ? supabase.LaunchMode.platformDefault
+                : supabase.LaunchMode.externalApplication,
+          )
+          .timeout(const Duration(seconds: 15));
+      if (!opened) throw const AuthException('googleSignInBrowserError');
+    } catch (_) {
+      _googleSignInStarted = false;
+      throw const AuthException('googleSignInBrowserError');
+    }
+  }
+
+  @override
+  Future<void> completeGoogleProfile({
+    required String fullName,
+    required String studentId,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException(
+        'Sign in with Google to complete your profile.',
+      );
+    }
+    try {
+      await _client
+          .rpc(
+            'complete_google_profile',
+            params: {
+              'student_id': studentId.trim(),
+              'student_name': fullName.trim().toUpperCase(),
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      await _loadCurrentProfile(user.id);
+    } on supabase.PostgrestException catch (error) {
+      throw AuthException(error.message);
+    } on TimeoutException {
+      throw const AuthException(
+        'The registration service took too long to respond. Please try again.',
+      );
+    }
+  }
 
   @override
   AppUser? get currentUser => _currentUser;
@@ -41,7 +133,7 @@ class SupabaseAuthRepository extends AuthRepository {
       notifyListeners();
       return;
     }
-    await _loadCurrentProfile(session.user.id);
+    await _loadSessionProfile(session.user);
   }
 
   Future<void> _handleAuthStateChange(supabase.AuthState state) async {
@@ -53,6 +145,7 @@ class SupabaseAuthRepository extends AuthRepository {
         session != null) {
       _isPasswordRecovery = true;
       _currentUser = null;
+      _needsGoogleProfile = false;
       _isLoading = false;
       notifyListeners();
       return;
@@ -60,33 +153,84 @@ class SupabaseAuthRepository extends AuthRepository {
 
     if (session == null) {
       _currentUser = null;
+      _needsGoogleProfile = false;
       _isLoading = false;
       _isPasswordRecovery = false;
       notifyListeners();
       return;
     }
 
-    await _loadCurrentProfile(session.user.id);
+    await _loadSessionProfile(session.user);
   }
 
-  Future<AppUser> _loadCurrentProfile(String userId) async {
+  Future<void> _loadSessionProfile(supabase.User user) async {
+    final google = _hasGoogleIdentity(user);
     try {
-      final profile = await _client
+      await _loadCurrentProfile(user.id, allowGoogleSetup: google);
+      _googleSignInStarted = false;
+      _googleSignInErrorKey = null;
+    } on AuthException {
+      if (_client.auth.currentUser?.id == user.id &&
+          !_isPasswordRecovery &&
+          (_googleSignInStarted || google)) {
+        _googleSignInStarted = false;
+        _googleSignInErrorKey = 'googleSignInProfileError';
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<AppUser?> _loadCurrentProfile(
+    String userId, {
+    bool allowGoogleSetup = false,
+  }) async {
+    try {
+      final profiles = await _client
           .from('profiles')
           .select()
           .eq('id', userId)
-          .single();
-      final user = _mapProfile(profile);
+          .limit(1)
+          .timeout(const Duration(seconds: 15));
+      if (_client.auth.currentUser?.id != userId || _isPasswordRecovery) {
+        return null;
+      }
+      if (profiles.isEmpty) {
+        _currentUser = null;
+        _needsGoogleProfile = allowGoogleSetup;
+        _isLoading = false;
+        notifyListeners();
+        if (!allowGoogleSetup) {
+          throw const AuthException('Unable to start your session.');
+        }
+        return null;
+      }
+      final user = _mapProfile(profiles.single);
       _currentUser = user;
+      _needsGoogleProfile = false;
       _isLoading = false;
       notifyListeners();
       return user;
     } on supabase.PostgrestException catch (error) {
-      _currentUser = null;
-      _isLoading = false;
-      notifyListeners();
+      final code = error.code;
+      if (code != null && RegExp(r'^[A-Za-z0-9_]{1,64}$').hasMatch(code)) {
+        debugPrint('Profile lookup failed with code: $code');
+      }
+      _resetFailedProfileLoad(userId);
       throw AuthException(error.message);
+    } on http.ClientException {
+      _resetFailedProfileLoad(userId);
+      throw const AuthException('Unable to start your session.');
+    } on TimeoutException {
+      _resetFailedProfileLoad(userId);
+      throw const AuthException('Unable to start your session.');
     }
+  }
+
+  void _resetFailedProfileLoad(String userId) {
+    if (_client.auth.currentUser?.id != userId || _isPasswordRecovery) return;
+    _currentUser = null;
+    _isLoading = false;
+    notifyListeners();
   }
 
   @override
@@ -121,7 +265,8 @@ class SupabaseAuthRepository extends AuthRepository {
       if (userId == null) {
         throw const AuthException('Unable to start your session.');
       }
-      return await _loadCurrentProfile(userId);
+      return await _loadCurrentProfile(userId) ??
+          (throw const AuthException('Unable to start your session.'));
     } on supabase.FunctionException catch (error) {
       throw AuthException(_functionErrorMessage(error));
     } on supabase.AuthException catch (error) {
@@ -141,16 +286,19 @@ class SupabaseAuthRepository extends AuthRepository {
     required String password,
   }) async {
     try {
-      await _checkRegistration(institutionalId: institutionalId, email: email);
-      final response = await _client.auth.signUp(
-        email: email.trim().toLowerCase(),
-        password: password,
-        emailRedirectTo: AppConfig.authRedirectUrl,
-        data: {
-          'full_name': fullName.trim(),
-          'institutional_id': institutionalId.trim().toUpperCase(),
-        },
-      );
+      final studentId = institutionalId.trim();
+      await _checkRegistration(institutionalId: studentId, email: email);
+      final response = await _client.auth
+          .signUp(
+            email: email.trim().toLowerCase(),
+            password: password,
+            emailRedirectTo: AppConfig.authRedirectUrl,
+            data: {
+              'full_name': fullName.trim().toUpperCase(),
+              'institutional_id': studentId,
+            },
+          )
+          .timeout(const Duration(seconds: 12));
       final session = response.session;
       final user = response.user;
       if (user == null) {
@@ -185,32 +333,24 @@ class SupabaseAuthRepository extends AuthRepository {
       switch (status) {
         case 'available':
           return;
-        case 'unknown_id':
+        case 'invalid_id':
           throw const AuthException(
-            'This ID is not listed in the institutional directory.',
-          );
-        case 'inactive':
-          throw const AuthException(
-            'This institutional account is not active.',
+            'Student ID must contain exactly 7 numbers.',
           );
         case 'duplicate':
           throw const AuthException(
             'An account has already been registered with this ID.',
           );
-        case 'email_mismatch':
-          throw const AuthException(
-            'The email does not match the record for this ID.',
-          );
         default:
           throw const AuthException(
-            'Unable to verify this institutional account.',
+            'Unable to check whether this student ID is available.',
           );
       }
     } on supabase.PostgrestException catch (error) {
       throw AuthException(
         error.code == 'PGRST202'
             ? 'Registration checking is not configured in Supabase yet.'
-            : 'Unable to verify this institutional account right now.',
+            : 'Unable to check whether this student ID is available.',
       );
     } on TimeoutException {
       throw const AuthException(
@@ -304,7 +444,7 @@ class SupabaseAuthRepository extends AuthRepository {
       throw const AuthException('You must be logged in to edit your profile.');
     }
 
-    final trimmedName = fullName.trim();
+    final trimmedName = fullName.trim().toUpperCase();
     if (trimmedName.isEmpty) {
       throw const AuthException('Enter your full name.');
     }
@@ -380,6 +520,7 @@ class SupabaseAuthRepository extends AuthRepository {
     try {
       await _client.auth.signOut();
       _currentUser = null;
+      _needsGoogleProfile = false;
       _isPasswordRecovery = false;
       notifyListeners();
     } on supabase.AuthException catch (error) {
@@ -418,11 +559,10 @@ class SupabaseAuthRepository extends AuthRepository {
   String _friendlySignUpMessage(String message) {
     final normalized = message.toLowerCase();
     if (normalized.contains('already registered')) {
-      return 'An account already exists for this ID and email.';
+      return 'An account already exists for this email.';
     }
     if (normalized.contains('database error')) {
-      return 'We could not create this account. Check that the ID and email '
-          'match the institutional record.';
+      return 'Supabase could not create the account.';
     }
     return message;
   }

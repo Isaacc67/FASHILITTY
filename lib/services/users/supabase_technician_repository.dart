@@ -36,7 +36,7 @@ class SupabaseTechnicianRepository implements TechnicianRepository {
           .from('technicians')
           .insert({
             'staff_id': institutionalId.trim().toUpperCase(),
-            'full_name': name.trim(),
+            'full_name': name.trim().toUpperCase(),
             'phone': phone.trim(),
             'specialty': specialty.trim(),
           })
@@ -57,7 +57,7 @@ class SupabaseTechnicianRepository implements TechnicianRepository {
           .from('technicians')
           .update({
             'staff_id': technician.institutionalId.trim().toUpperCase(),
-            'full_name': technician.name.trim(),
+            'full_name': technician.name.trim().toUpperCase(),
             'phone': technician.phone.trim(),
             'specialty': technician.specialty,
             'is_available': technician.isAvailable,

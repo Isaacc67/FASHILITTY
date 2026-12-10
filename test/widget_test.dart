@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tarcare/data/sample_data.dart';
 import 'package:tarcare/main.dart';
 import 'package:tarcare/models/app_user.dart';
 import 'package:tarcare/models/app_notification.dart';
@@ -11,13 +10,16 @@ import 'package:tarcare/models/maintenance_report.dart';
 import 'package:tarcare/models/reporting_status.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
-import 'package:tarcare/services/reports/in_memory_report_repository.dart';
 import 'package:tarcare/services/reports/report_draft_store.dart';
 import 'package:tarcare/services/reports/report_history_store.dart';
 import 'package:tarcare/services/reports/report_repository.dart';
 import 'package:tarcare/services/users/technician_repository.dart';
 import 'package:tarcare/settings/app_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/in_memory_report_repository.dart';
+import 'support/in_memory_rewards_repository.dart';
+import 'support/sample_data.dart';
 
 void main() {
   for (final isAdmin in [false, true]) {
@@ -143,7 +145,8 @@ void main() {
   testWidgets('shows the FASHILITTY start page', (tester) async {
     await tester.pumpWidget(_testApp());
 
-    expect(find.text('FASHILITTY'), findsOneWidget);
+    expect(find.byKey(const Key('start-logo')), findsOneWidget);
+    expect(find.text('FASHILITTY'), findsNothing);
     expect(find.text('Log in'), findsOneWidget);
     expect(find.text('Create account'), findsOneWidget);
   });
@@ -278,7 +281,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Log out'));
     await tester.pumpAndSettle();
 
-    expect(find.text('FASHILITTY'), findsOneWidget);
+    expect(find.byKey(const Key('start-logo')), findsOneWidget);
   });
 
   testWidgets('reporter dashboard bars float above scrolling content', (
@@ -984,7 +987,7 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Save Changes'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Updated Student'), findsOneWidget);
+    expect(find.text('UPDATED STUDENT'), findsOneWidget);
     expect(find.text('Profile updated.'), findsOneWidget);
   });
 
@@ -1557,7 +1560,7 @@ void main() {
 
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'New Student');
-    await tester.enterText(fields.at(1), '2414249');
+    await tester.enterText(fields.at(1), '9999999');
     await tester.enterText(fields.at(2), 'student@example.com');
     await tester.enterText(fields.at(3), 'NewStudent1');
     await tester.enterText(fields.at(4), 'NewStudent1');
@@ -1591,16 +1594,39 @@ void main() {
     expect(find.text('Strong'), findsOneWidget);
   });
 
-  testWidgets('unknown institutional ID appears as an inline error', (
+  testWidgets(
+    'first Google sign-in asks for a student ID and saves an uppercase name',
+    (tester) async {
+      final auth = _TestAuthRepository();
+      await _openLogin(tester, authRepository: auth);
+      final google = find.text('Continue with Google');
+      await tester.ensureVisible(google);
+      await tester.tap(google);
+      await tester.pumpAndSettle();
+      expect(find.text('Complete your profile'), findsOneWidget);
+      expect(find.text('GOOGLE STUDENT'), findsOneWidget);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.first, 'Mixed Case');
+      await tester.enterText(fields.last, '0012345');
+      expect(find.text('MIXED CASE'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('My Reports'), findsOneWidget);
+      expect(auth.currentUser?.institutionalId, '0012345');
+      expect(auth.currentUser?.role, UserRole.reporter);
+    },
+  );
+
+  testWidgets('public registration requires a seven digit student ID', (
     tester,
   ) async {
-    await _openAndFillRegistration(tester, institutionalId: '9999999');
+    await _openAndFillRegistration(tester, institutionalId: 'ADM002');
     await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('auth-error-banner')), findsOneWidget);
+    expect(find.text('My Reports'), findsNothing);
     expect(
-      find.text('This ID is not listed in the institutional directory.'),
+      find.text('Student ID must contain exactly 7 numbers.'),
       findsOneWidget,
     );
   });
@@ -1666,7 +1692,9 @@ FashilittyApp _testApp({
   return FashilittyApp(
     authRepository: authRepository ?? _TestAuthRepository(),
     technicianRepository: technicianRepository ?? _TestTechnicianRepository(),
-    reportRepository: reportRepository,
+    reportRepository:
+        reportRepository ?? InMemoryReportRepository(sampleReports),
+    rewardsRepository: InMemoryRewardsRepository(),
     settingsController: settingsController,
     reportDraftStore: reportDraftStore,
     reportHistoryStore: reportHistoryStore,
@@ -1827,6 +1855,7 @@ class _TestAuthRepository extends AuthRepository {
 
   AppUser? _currentUser;
   bool _isPasswordRecovery;
+  bool _needsGoogleProfile = false;
   String? passwordResetEmail;
   Uint8List? profileImageBytes;
   String _password = 'test-password';
@@ -1841,6 +1870,35 @@ class _TestAuthRepository extends AuthRepository {
 
   @override
   bool get isPasswordRecovery => _isPasswordRecovery;
+
+  @override
+  String get googleProfileName => 'Google Student';
+
+  @override
+  bool get needsGoogleProfile => _needsGoogleProfile;
+
+  @override
+  String? get googleSignInErrorKey => null;
+
+  @override
+  Future<void> signInWithGoogle() async {
+    _needsGoogleProfile = true;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> completeGoogleProfile({
+    required String fullName,
+    required String studentId,
+  }) async {
+    _needsGoogleProfile = false;
+    await register(
+      fullName: fullName,
+      institutionalId: studentId,
+      email: 'google@example.com',
+      password: '',
+    );
+  }
 
   @override
   Future<AppUser> signIn({
@@ -1880,11 +1938,6 @@ class _TestAuthRepository extends AuthRepository {
     required String email,
     required String password,
   }) async {
-    if (institutionalId == '9999999') {
-      throw const AuthException(
-        'This ID is not listed in the institutional directory.',
-      );
-    }
     if (institutionalId == '2414248') {
       throw const AuthException(
         'An account has already been registered with this ID.',
@@ -1935,7 +1988,7 @@ class _TestAuthRepository extends AuthRepository {
     if (user == null) throw const AuthException('Not logged in.');
     profileImageBytes = avatarBytes ?? profileImageBytes;
     _currentUser = user.copyWith(
-      fullName: fullName.trim(),
+      fullName: fullName.trim().toUpperCase(),
       avatarPath: avatarBytes == null ? user.avatarPath : 'test/avatar',
     );
     notifyListeners();
@@ -1950,6 +2003,7 @@ class _TestAuthRepository extends AuthRepository {
   @override
   Future<void> signOut() async {
     _currentUser = null;
+    _needsGoogleProfile = false;
     _isPasswordRecovery = false;
     notifyListeners();
   }

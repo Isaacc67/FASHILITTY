@@ -1,6 +1,6 @@
-import '../../models/app_user.dart';
-import '../../models/reward_models.dart';
-import 'rewards_repository.dart';
+import 'package:tarcare/models/app_user.dart';
+import 'package:tarcare/models/reward_models.dart';
+import 'package:tarcare/services/rewards/rewards_repository.dart';
 
 class InMemoryRewardsRepository implements RewardsRepository {
   InMemoryRewardsRepository({this.initialPoints = 280});

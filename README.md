@@ -4,7 +4,7 @@ FASHILITTY is a Flutter mobile application for reporting and managing campus fac
 
 ## Current state
 
-- Supabase-backed registration and sign-in for eligible institutional accounts,
+- Supabase-backed student self-registration and sign-in by student ID,
   with separate reporter and administrator dashboards.
 - Report submission with validated input, optional exact location details and
   photo evidence stored in private Supabase Storage.
@@ -12,6 +12,8 @@ FASHILITTY is a Flutter mobile application for reporting and managing campus fac
   pull-to-refresh.
 - Administrator report review, priority and status changes, and technician
   assignment. Technicians are managed records.
+- Private inboxes, reporting strikes and appeals, and reporter rewards with
+  achievements, profile frames, and a monthly leaderboard.
 
 ### Reporter data
 
@@ -36,17 +38,31 @@ requires a connection.
 Detailed requirements, decisions, delivery planning and team responsibilities are
 maintained in the [FASHILITTY Planning document](https://docs.google.com/document/d/1bAo9QXMGQ5Yg-5EfX47UMpocPvQWjwP5e6Gn1rJl8lc/edit).
 
-## Run and verify
+## Run on Android
 
 ```shell
 flutter pub get
-flutter run --dart-define-from-file=config/supabase.json
-flutter analyze
-flutter test
+cp -n config/supabase.example.json config/supabase.json
 ```
 
-Supabase configuration is required. See `supabase/README.md` for database and
-Edge Function setup.
+Fill in the Supabase project URL and publishable key in `config/supabase.json`.
+For a new Supabase project, follow the [Supabase setup guide](supabase/README.md).
+
+```shell
+flutter run --dart-define-from-file=config/supabase.json
+```
+
+## Verify and build
+
+```shell
+flutter analyze
+flutter test
+flutter build apk --release --dart-define-from-file=config/supabase.json
+```
+
+Flutter tests run with local fixtures. The APK is built at
+`build/app/outputs/flutter-apk/app-release.apk` and uses debug signing for
+classroom installation.
 
 ## Team modules
 

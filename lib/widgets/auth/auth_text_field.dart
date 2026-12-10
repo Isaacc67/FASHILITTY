@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 class AuthTextField extends StatelessWidget {
   const AuthTextField({
@@ -14,6 +15,7 @@ class AuthTextField extends StatelessWidget {
     this.validator,
     this.onFieldSubmitted,
     this.onChanged,
+    this.uppercase = false,
   });
 
   final String label;
@@ -27,6 +29,7 @@ class AuthTextField extends StatelessWidget {
   final FormFieldValidator<String>? validator;
   final ValueChanged<String>? onFieldSubmitted;
   final ValueChanged<String>? onChanged;
+  final bool uppercase;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +42,10 @@ class AuthTextField extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
-          textCapitalization: textCapitalization,
+          textCapitalization: uppercase
+              ? TextCapitalization.characters
+              : textCapitalization,
+          inputFormatters: uppercase ? [_uppercaseFormatter] : null,
           obscureText: obscureText,
           validator: validator,
           onFieldSubmitted: onFieldSubmitted,
@@ -53,3 +59,25 @@ class AuthTextField extends StatelessWidget {
     );
   }
 }
+
+final _uppercaseFormatter = TextInputFormatter.withFunction((_, value) {
+  if (!value.composing.isCollapsed) return value;
+  final name = value.text.toUpperCase();
+  if (name == value.text) return value;
+  final selection = value.selection;
+  return value.copyWith(
+    text: name,
+    selection: selection.isValid
+        ? selection.copyWith(
+            baseOffset: value.text
+                .substring(0, selection.baseOffset)
+                .toUpperCase()
+                .length,
+            extentOffset: value.text
+                .substring(0, selection.extentOffset)
+                .toUpperCase()
+                .length,
+          )
+        : selection,
+  );
+});

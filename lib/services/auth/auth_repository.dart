@@ -8,6 +8,16 @@ abstract class AuthRepository extends ChangeNotifier {
   AppUser? get currentUser;
   bool get isLoading;
   bool get isPasswordRecovery;
+  String? get googleProfileName;
+  bool get needsGoogleProfile;
+  String? get googleSignInErrorKey;
+
+  Future<void> signInWithGoogle();
+
+  Future<void> completeGoogleProfile({
+    required String fullName,
+    required String studentId,
+  });
 
   Future<AppUser> signIn({
     required String institutionalId,

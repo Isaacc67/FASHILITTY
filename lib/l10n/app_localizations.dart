@@ -211,8 +211,14 @@ const _translations = <String, Map<String, String>>{
     'cantLogin': 'Can’t log in?',
     'or': 'or',
     'continueGoogle': 'Continue with Google',
-    'googleLoginPreview':
-        'Google sign-in will be connected in the authentication step.',
+    'googleSignInBrowserError': 'Could not open Google sign-in. Check that a browser is available, then try again.',
+    'googleSignInDenied': 'Google sign-in was canceled or denied. Choose an allowed account and try again.',
+    'googleSignInInterrupted': 'The sign-in attempt expired or was interrupted. Start again from this app.',
+    'googleSignInCallbackError':
+        'Google sign-in could not finish. Start again from this app.',
+    'googleSignInProfileError': 'Google signed in, but your FASHILITTY profile could not load. Try again.',
+    'googleProfileTitle': 'Complete your profile',
+    'googleProfileSubtitle': 'Add your seven-digit student ID. To also sign in with your ID, set a password using “Can’t log in?”',
     'loginGenericError':
         'Something went wrong while logging in. Please try again.',
     'forgotPassword': 'Forgot password',
@@ -226,13 +232,13 @@ const _translations = <String, Map<String, String>>{
     'resetRequestError':
         'Unable to request a password reset. Please try again.',
     'fullName': 'Full name',
-    'recordNameHint': 'As shown in your TAR UMT record',
-    'studentStaffId': 'Student or staff ID',
+    'signupStudentId': 'Student ID',
+    'error.enterStudentId': 'Enter your student ID.',
+    'error.studentIdUnavailable':
+        'Unable to check whether this student ID is available.',
     'registerEmailDivider': 'or register with email',
     'confirmPassword': 'Confirm password',
     'alreadyRegistered': 'Already registered?',
-    'googleRegisterPreview':
-        'Google registration will be connected in the authentication step.',
     'enterFullName': 'Enter your full name.',
     'createPassword': 'Create a password.',
     'passwordMinimum': 'Use at least 8 characters.',
@@ -506,12 +512,8 @@ const _translations = <String, Map<String, String>>{
     'error.studentIdLength': 'Student ID must contain exactly 7 numbers.',
     'error.validId': 'Enter a valid 7-digit student ID or staff ID.',
     'error.incorrectCredentials': 'The ID or password is incorrect.',
-    'error.unknownId': 'This ID is not listed in the institutional directory.',
-    'error.inactive': 'This institutional account is not active.',
     'error.duplicateId': 'An account has already been registered with this ID.',
-    'error.emailMismatch': 'The email does not match the record for this ID.',
-    'error.duplicateAccount':
-        'An account already exists for this ID and email.',
+    'error.duplicateAccount': 'An account already exists for this email.',
     'error.emailRateLimit':
         'Too many emails were requested. Please wait before trying again.',
     'error.invalidSession': 'The login service returned an invalid session.',
@@ -521,11 +523,8 @@ const _translations = <String, Map<String, String>>{
     'error.createAccount': 'Supabase could not create the account.',
     'error.registrationTimeout':
         'The registration service took too long to respond. Please try again.',
-    'error.verifyAccount': 'Unable to verify this institutional account.',
     'error.registrationSetup':
         'Registration checking is not configured in Supabase yet.',
-    'error.verifyAccountNow':
-        'Unable to verify this institutional account right now.',
     'error.registrationCheckTimeout':
         'The registration check took too long. Please try again.',
     'error.resetTimeout':
@@ -533,7 +532,6 @@ const _translations = <String, Map<String, String>>{
     'error.updatePasswordTimeout':
         'Updating the password took too long. Please try again.',
     'error.loginUnavailable': 'Unable to log in right now. Please try again.',
-    'error.recordMismatch': 'We could not create this account. Check that the ID and email match the institutional record.',
     'error.emailNotConfirmed': 'Confirm your email before logging in.',
     'profilePhoto': 'Profile photo',
     'changePhoto': 'Change photo',
@@ -747,8 +745,13 @@ const _translations = <String, Map<String, String>>{
     'cantLogin': 'Tidak dapat log masuk?',
     'or': 'atau',
     'continueGoogle': 'Teruskan dengan Google',
-    'googleLoginPreview':
-        'Log masuk Google akan disambungkan dalam langkah pengesahan.',
+    'googleSignInBrowserError': 'Log masuk Google tidak dapat dibuka. Pastikan pelayar tersedia dan cuba lagi.',
+    'googleSignInDenied': 'Log masuk Google dibatalkan atau ditolak. Pilih akaun yang dibenarkan dan cuba lagi.',
+    'googleSignInInterrupted': 'Percubaan log masuk tamat tempoh atau terganggu. Mulakan semula dari aplikasi ini.',
+    'googleSignInCallbackError': 'Log masuk Google tidak dapat diselesaikan. Mulakan semula dari aplikasi ini.',
+    'googleSignInProfileError': 'Log masuk Google berjaya tetapi profil FASHILITTY anda tidak dapat dimuatkan. Cuba lagi.',
+    'googleProfileTitle': 'Lengkapkan profil anda',
+    'googleProfileSubtitle': 'Masukkan ID pelajar tujuh digit anda. Untuk log masuk dengan ID, tetapkan kata laluan melalui “Tidak dapat log masuk?”',
     'loginGenericError': 'Ralat berlaku semasa log masuk. Sila cuba lagi.',
     'forgotPassword': 'Lupa kata laluan',
     'forgotSubtitle':
@@ -761,13 +764,13 @@ const _translations = <String, Map<String, String>>{
     'resetRequestError':
         'Tidak dapat meminta tetapan semula kata laluan. Sila cuba lagi.',
     'fullName': 'Nama penuh',
-    'recordNameHint': 'Seperti dalam rekod TAR UMT anda',
-    'studentStaffId': 'ID pelajar atau staf',
+    'signupStudentId': 'ID pelajar',
+    'error.enterStudentId': 'Masukkan ID pelajar anda.',
+    'error.studentIdUnavailable':
+        'Tidak dapat menyemak sama ada ID pelajar ini tersedia.',
     'registerEmailDivider': 'atau daftar dengan e-mel',
     'confirmPassword': 'Sahkan kata laluan',
     'alreadyRegistered': 'Sudah berdaftar?',
-    'googleRegisterPreview':
-        'Pendaftaran Google akan disambungkan dalam langkah pengesahan.',
     'enterFullName': 'Masukkan nama penuh anda.',
     'createPassword': 'Cipta kata laluan.',
     'passwordMinimum': 'Gunakan sekurang-kurangnya 8 aksara.',
@@ -1045,11 +1048,8 @@ const _translations = <String, Map<String, String>>{
     'error.studentIdLength': 'ID pelajar mesti mengandungi tepat 7 nombor.',
     'error.validId': 'Masukkan ID pelajar 7 digit atau ID staf yang sah.',
     'error.incorrectCredentials': 'ID atau kata laluan tidak betul.',
-    'error.unknownId': 'ID ini tiada dalam direktori institusi.',
-    'error.inactive': 'Akaun institusi ini tidak aktif.',
     'error.duplicateId': 'Akaun telah didaftarkan dengan ID ini.',
-    'error.emailMismatch': 'E-mel tidak sepadan dengan rekod untuk ID ini.',
-    'error.duplicateAccount': 'Akaun untuk ID dan e-mel ini sudah wujud.',
+    'error.duplicateAccount': 'Akaun untuk e-mel ini sudah wujud.',
     'error.emailRateLimit':
         'Terlalu banyak e-mel diminta. Sila tunggu sebelum mencuba lagi.',
     'error.invalidSession':
@@ -1060,18 +1060,14 @@ const _translations = <String, Map<String, String>>{
     'error.createAccount': 'Supabase tidak dapat mencipta akaun.',
     'error.registrationTimeout':
         'Perkhidmatan pendaftaran mengambil masa terlalu lama. Sila cuba lagi.',
-    'error.verifyAccount': 'Tidak dapat mengesahkan akaun institusi ini.',
     'error.registrationSetup':
         'Semakan pendaftaran belum dikonfigurasi dalam Supabase.',
-    'error.verifyAccountNow':
-        'Tidak dapat mengesahkan akaun institusi ini buat masa ini.',
     'error.registrationCheckTimeout':
         'Semakan pendaftaran mengambil masa terlalu lama. Sila cuba lagi.',
     'error.resetTimeout': 'Permintaan tetapan semula kata laluan mengambil masa terlalu lama. Sila cuba lagi.',
     'error.updatePasswordTimeout':
         'Kemas kini kata laluan mengambil masa terlalu lama. Sila cuba lagi.',
     'error.loginUnavailable': 'Tidak dapat log masuk sekarang. Sila cuba lagi.',
-    'error.recordMismatch': 'Kami tidak dapat mencipta akaun ini. Pastikan ID dan e-mel sepadan dengan rekod institusi.',
     'error.emailNotConfirmed': 'Sahkan e-mel anda sebelum log masuk.',
     'profilePhoto': 'Foto profil',
     'changePhoto': 'Tukar foto',
@@ -1282,7 +1278,13 @@ const _translations = <String, Map<String, String>>{
     'cantLogin': '无法登录？',
     'or': '或',
     'continueGoogle': '使用 Google 继续',
-    'googleLoginPreview': 'Google 登录将在身份验证步骤中连接。',
+    'googleSignInBrowserError': '无法打开 Google 登录。请检查是否有可用的浏览器，然后重试。',
+    'googleSignInDenied': 'Google 登录已取消或被拒绝。请选择允许使用的账号并重试。',
+    'googleSignInInterrupted': '本次登录已过期或中断。请从此应用重新开始。',
+    'googleSignInCallbackError': '无法完成 Google 登录。请从此应用重新开始。',
+    'googleSignInProfileError': 'Google 登录成功，但无法加载你的 FASHILITTY 资料。请重试。',
+    'googleProfileTitle': '完善个人资料',
+    'googleProfileSubtitle': '请输入七位学生 ID。如需使用学生 ID 登录，请通过“无法登录？”设置密码。',
     'loginGenericError': '登录时出现问题，请重试。',
     'forgotPassword': '忘记密码',
     'forgotSubtitle': '请输入注册账户时使用的电子邮件地址。',
@@ -1293,12 +1295,12 @@ const _translations = <String, Map<String, String>>{
     'backToLogin': '返回登录',
     'resetRequestError': '无法请求重置密码，请重试。',
     'fullName': '全名',
-    'recordNameHint': '与 TAR UMT 记录中的姓名一致',
-    'studentStaffId': '学生或职员 ID',
+    'signupStudentId': '学生 ID',
+    'error.enterStudentId': '请输入学生 ID。',
+    'error.studentIdUnavailable': '无法检查此学生 ID 是否可用。',
     'registerEmailDivider': '或使用电子邮件注册',
     'confirmPassword': '确认密码',
     'alreadyRegistered': '已经注册？',
-    'googleRegisterPreview': 'Google 注册将在身份验证步骤中连接。',
     'enterFullName': '请输入您的全名。',
     'createPassword': '请创建密码。',
     'passwordMinimum': '请至少使用 8 个字符。',
@@ -1551,25 +1553,19 @@ const _translations = <String, Map<String, String>>{
     'error.studentIdLength': '学生 ID 必须正好包含 7 位数字。',
     'error.validId': '请输入有效的 7 位学生 ID 或职员 ID。',
     'error.incorrectCredentials': 'ID 或密码不正确。',
-    'error.unknownId': '此 ID 不在机构目录中。',
-    'error.inactive': '此机构账户未启用。',
     'error.duplicateId': '此 ID 已注册账户。',
-    'error.emailMismatch': '电子邮件与此 ID 的记录不匹配。',
-    'error.duplicateAccount': '此 ID 和电子邮件的账户已存在。',
+    'error.duplicateAccount': '此电子邮件的账户已存在。',
     'error.emailRateLimit': '请求的电子邮件过多，请稍后再试。',
     'error.invalidSession': '登录服务返回了无效会话。',
     'error.startSession': '无法启动您的会话。',
     'error.loginTimeout': '登录服务响应时间过长，请重试。',
     'error.createAccount': 'Supabase 无法创建账户。',
     'error.registrationTimeout': '注册服务响应时间过长，请重试。',
-    'error.verifyAccount': '无法验证此机构账户。',
     'error.registrationSetup': 'Supabase 尚未配置注册检查。',
-    'error.verifyAccountNow': '目前无法验证此机构账户。',
     'error.registrationCheckTimeout': '注册检查时间过长，请重试。',
     'error.resetTimeout': '密码重置请求时间过长，请重试。',
     'error.updatePasswordTimeout': '更新密码时间过长，请重试。',
     'error.loginUnavailable': '目前无法登录，请重试。',
-    'error.recordMismatch': '无法创建此账户。请检查 ID 和电子邮件是否与机构记录一致。',
     'error.emailNotConfirmed': '请先确认您的电子邮件再登录。',
     'profilePhoto': '个人资料照片',
     'changePhoto': '更换照片',
@@ -1656,12 +1652,12 @@ const _translations = <String, Map<String, String>>{
 };
 
 const _errorKeys = <String, String>{
+  'student id must contain exactly 7 numbers.': 'error.studentIdLength',
+  'unable to check whether this student id is available.':
+      'error.studentIdUnavailable',
+  'an account already exists for this email.': 'error.duplicateAccount',
   'the id or password is incorrect.': 'error.incorrectCredentials',
-  'this id is not listed in the institutional directory.': 'error.unknownId',
-  'this institutional account is not active.': 'error.inactive',
   'an account has already been registered with this id.': 'error.duplicateId',
-  'the email does not match the record for this id.': 'error.emailMismatch',
-  'an account already exists for this id and email.': 'error.duplicateAccount',
   'email rate limit exceeded': 'error.emailRateLimit',
   'invalid login credentials': 'error.incorrectCredentials',
   'email not confirmed': 'error.emailNotConfirmed',
@@ -1672,11 +1668,8 @@ const _errorKeys = <String, String>{
   'supabase could not create the account.': 'error.createAccount',
   'the registration service took too long to respond. please try again.':
       'error.registrationTimeout',
-  'unable to verify this institutional account.': 'error.verifyAccount',
   'registration checking is not configured in supabase yet.':
       'error.registrationSetup',
-  'unable to verify this institutional account right now.':
-      'error.verifyAccountNow',
   'the registration check took too long. please try again.':
       'error.registrationCheckTimeout',
   'the password reset request took too long. please try again.':
@@ -1684,8 +1677,6 @@ const _errorKeys = <String, String>{
   'updating the password took too long. please try again.':
       'error.updatePasswordTimeout',
   'unable to log in right now. please try again.': 'error.loginUnavailable',
-  'we could not create this account. check that the id and email match the institutional record.':
-      'error.recordMismatch',
   'you must be logged in to edit your profile.': 'error.loginRequired',
   'enter your full name.': 'enterFullName',
   'updating your profile took too long. please try again.':

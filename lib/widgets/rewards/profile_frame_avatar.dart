@@ -18,121 +18,66 @@ class ProfileFrameAvatar extends StatelessWidget {
   final String frameId;
   final double radius;
 
+  static const _frameFits = {
+    'helper': (
+      frameScale: 1.34,
+      photoScale: .79,
+      photoOffset: Offset(0, -.033),
+    ),
+    'contributor': (
+      frameScale: 1.84,
+      photoScale: .77,
+      photoOffset: Offset(0, 0.03),
+    ),
+    'champion': (
+      frameScale: 4.00,
+      photoScale: .68,
+      photoOffset: Offset(0, .003),
+    ),
+    'hero': (frameScale: 1.34, photoScale: .69, photoOffset: Offset.zero),
+  };
+
   @override
   Widget build(BuildContext context) {
-    if (frameId == 'none') {
+    final fit = _frameFits[frameId];
+    if (fit == null) {
       return ProfileAvatar(
         fullName: fullName,
         avatarPath: avatarPath,
         radius: radius,
       );
     }
-    final padding = radius * 0.2 + 4;
-    return CustomPaint(
-      painter: _ProfileFramePainter(
-        frameId: frameId,
-        colorScheme: Theme.of(context).colorScheme,
+
+    return SizedBox.square(
+      dimension: radius * 2 * fit.frameScale,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = math.min(constraints.maxWidth, constraints.maxHeight);
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.translate(
+                offset: fit.photoOffset * size,
+                child: ProfileAvatar(
+                  fullName: fullName,
+                  avatarPath: avatarPath,
+                  radius: size * fit.photoScale / 2,
+                ),
+              ),
+              Image.asset(
+                'assets/profile_frames/$frameId.png',
+                width: size,
+                height: size,
+                fit: BoxFit.contain,
+                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                    .ceil()
+                    .clamp(1, 512),
+                excludeFromSemantics: true,
+              ),
+            ],
+          );
+        },
       ),
-      child: Padding(
-        padding: EdgeInsets.all(padding),
-        child: ProfileAvatar(
-          fullName: fullName,
-          avatarPath: avatarPath,
-          radius: radius,
-        ),
-      ),
     );
-  }
-}
-
-class _ProfileFramePainter extends CustomPainter {
-  const _ProfileFramePainter({
-    required this.frameId,
-    required this.colorScheme,
-  });
-
-  final String frameId;
-  final ColorScheme colorScheme;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final extent = math.min(size.width, size.height) / 2;
-    final radius = extent * .83;
-    final colors = switch (frameId) {
-      'contributor' => [
-        const Color(0xFF176354),
-        const Color(0xFF9FF0CB),
-        const Color(0xFF287A65),
-      ],
-      'champion' => [
-        const Color(0xFF445EA1),
-        const Color(0xFFD2DDFF),
-        const Color(0xFF657FCE),
-      ],
-      'hero' => [
-        const Color(0xFF9A581F),
-        const Color(0xFFFFE6A1),
-        const Color(0xFFD38B37),
-      ],
-      _ => [
-        const Color(0xFF467631),
-        const Color(0xFFDAF5A8),
-        const Color(0xFF78A747),
-      ],
-    };
-    final ring = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = extent * .21
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
-        ).createShader(ring),
-    );
-    canvas.drawCircle(
-      center,
-      radius + extent * .13,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = colors.last,
-    );
-
-    final ornaments = switch (frameId) {
-      'hero' => 8,
-      'champion' => 4,
-      'contributor' => 4,
-      _ => 2,
-    };
-    for (var index = 0; index < ornaments; index++) {
-      final angle = -math.pi / 2 + index * 2 * math.pi / ornaments;
-      final point = center + Offset(math.cos(angle), math.sin(angle)) * radius;
-      final size = extent * (frameId == 'hero' && index.isEven ? .17 : .12);
-      final ornament = Path()
-        ..moveTo(point.dx, point.dy - size)
-        ..lineTo(point.dx + size * .8, point.dy)
-        ..lineTo(point.dx, point.dy + size)
-        ..lineTo(point.dx - size * .8, point.dy)
-        ..close();
-      canvas.drawPath(ornament, Paint()..color = colors[1]);
-      canvas.drawPath(
-        ornament,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = Color.lerp(colors.first, colorScheme.onSurface, .25)!,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ProfileFramePainter oldDelegate) {
-    return oldDelegate.frameId != frameId ||
-        oldDelegate.colorScheme != colorScheme;
   }
 }

@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
-import '../../models/app_user.dart';
-import '../../models/app_notification.dart';
-import '../../models/maintenance_report.dart';
-import '../../models/report_comment.dart';
-import '../../models/report_event.dart';
-import '../../models/reporting_status.dart';
-import 'report_repository.dart';
+import 'package:tarcare/models/app_notification.dart';
+import 'package:tarcare/models/app_user.dart';
+import 'package:tarcare/models/maintenance_report.dart';
+import 'package:tarcare/models/report_comment.dart';
+import 'package:tarcare/models/report_event.dart';
+import 'package:tarcare/models/reporting_status.dart';
+import 'package:tarcare/services/reports/report_repository.dart';
 
 class InMemoryReportRepository implements ReportRepository {
   InMemoryReportRepository(
