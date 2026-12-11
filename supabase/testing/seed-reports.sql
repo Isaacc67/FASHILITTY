@@ -1,15 +1,19 @@
 -- Run after create-users.mjs and migrations 001–023 in the Supabase SQL Editor.
 begin;
 
+-- Set true to restore only the deleted leaderboard account's report history.
+create temporary table qa_seed_options on commit drop as select false as collector_only;
+
 create temporary table qa_accounts on commit drop as
-select split_part(split_part(u.email, '@', 1), '.', 3) as handle, p.id
+select case when u.email = 'creamy@example.com' then 'collector'
+  else split_part(split_part(u.email, '@', 1), '.', 3) end as handle, p.id, u.email
 from auth.users u
 join public.profiles p on p.id = u.id
 where u.raw_app_meta_data ->> 'fashilitty_qa' = 'submission-v1'
   and u.email in (
     'fashilitty.qa.admin@example.com', 'fashilitty.qa.fresh@example.com',
     'fashilitty.qa.active@example.com', 'fashilitty.qa.collector@example.com',
-    'fashilitty.qa.suspended@example.com', 'fashilitty.qa.appeals@example.com'
+    'fashilitty.qa.suspended@example.com', 'fashilitty.qa.appeals@example.com', 'creamy@example.com'
   );
 
 create temporary table qa_report_cases (
@@ -97,40 +101,64 @@ declare
   event_time timestamptz;
   deadline timestamptz;
   oldest_notification bigint;
+  collector_only boolean := (select o.collector_only from qa_seed_options o);
 begin
-  if (select count(*) from qa_accounts) <> 6 then
+  if (select count(*) from qa_accounts where handle = 'collector') <> 1 then
+    raise exception 'Create the replacement collector account before running this script.';
+  end if;
+  if not collector_only and (select count(*) from qa_accounts) <> 6 then
     raise exception 'Create the six marked QA accounts before running this script.';
   end if;
 
   if exists (select 1 from public.reports r join qa_accounts a on a.id = r.reporter_id
-             where a.handle in ('active', 'collector', 'suspended', 'appeals')) then
+             where a.handle = 'collector' or (not collector_only and a.handle in ('active', 'suspended', 'appeals'))) then
     raise exception 'Seed reports already exist. Run clear-reports.sql in QA-only mode before reseeding.';
   end if;
 
-  select id into strict admin_id from qa_accounts where handle = 'admin';
-  update public.profiles set role = 'administrator', account_type = 'staff', institutional_id = 'QAADMIN1'
-  where id = admin_id;
+  if collector_only then
+    if not exists (select 1 from qa_accounts where handle = 'collector' and email = 'creamy@example.com') then
+      raise exception 'Create creamy@example.com using the account helper before restoring the collector.';
+    end if;
+    delete from qa_report_cases where reporter <> 'collector';
+    select p.id into admin_id
+    from public.profiles p left join qa_accounts a on a.id = p.id
+    where p.role = 'administrator'
+    order by (a.handle is not distinct from 'admin') desc, p.id
+    limit 1;
+    if admin_id is null then raise exception 'An existing administrator is required to restore report history.'; end if;
+    if not exists (select 1 from public.technicians where active and is_available) then
+      raise exception 'At least one active, available technician is required to restore resolved reports.';
+    end if;
+  else
+    select id into strict admin_id from qa_accounts where handle = 'admin';
+    update public.profiles set role = 'administrator', account_type = 'staff', institutional_id = 'QAADMIN1'
+    where id = admin_id;
 
-  if exists (
-    select 1 from public.technicians
-    where staff_id in ('QATECH01', 'QATECH02', 'QATECH03', 'QATECH04')
-      and id::text not in ('6d6c1f31-dc0d-45cb-950c-000000000001', '6d6c1f31-dc0d-45cb-950c-000000000002',
-        '6d6c1f31-dc0d-45cb-950c-000000000003', '6d6c1f31-dc0d-45cb-950c-000000000004')
-  ) then raise exception 'A QA staff ID belongs to an existing technician.';
+    if exists (
+      select 1 from public.technicians
+      where staff_id in ('QATECH01', 'QATECH02', 'QATECH03', 'QATECH04')
+        and id::text not in ('6d6c1f31-dc0d-45cb-950c-000000000001', '6d6c1f31-dc0d-45cb-950c-000000000002',
+          '6d6c1f31-dc0d-45cb-950c-000000000003', '6d6c1f31-dc0d-45cb-950c-000000000004')
+    ) then raise exception 'A QA staff ID belongs to an existing technician.';
+    end if;
+
+    insert into public.technicians (id, staff_id, full_name, specialty, is_available, active) values
+      ('6d6c1f31-dc0d-45cb-950c-000000000001', 'QATECH01', 'MOHD ARIF HASSAN', 'Electrical', true, true),
+      ('6d6c1f31-dc0d-45cb-950c-000000000002', 'QATECH02', 'CHONG MEI LING', 'General', true, true),
+      ('6d6c1f31-dc0d-45cb-950c-000000000003', 'QATECH03', 'RAJESH KUMAR', 'Plumbing', false, true),
+      ('6d6c1f31-dc0d-45cb-950c-000000000004', 'QATECH04', 'NURUL LINDA ISMAIL', 'Equipment', false, false)
+    on conflict (id) do update set full_name = excluded.full_name, staff_id = excluded.staff_id,
+      specialty = excluded.specialty, is_available = excluded.is_available, active = excluded.active;
   end if;
-
-  insert into public.technicians (id, staff_id, full_name, specialty, is_available, active) values
-    ('6d6c1f31-dc0d-45cb-950c-000000000001', 'QATECH01', 'MOHD ARIF HASSAN', 'Electrical', true, true),
-    ('6d6c1f31-dc0d-45cb-950c-000000000002', 'QATECH02', 'CHONG MEI LING', 'General', true, true),
-    ('6d6c1f31-dc0d-45cb-950c-000000000003', 'QATECH03', 'RAJESH KUMAR', 'Plumbing', false, true),
-    ('6d6c1f31-dc0d-45cb-950c-000000000004', 'QATECH04', 'NURUL LINDA ISMAIL', 'Equipment', false, false)
-  on conflict (id) do update set full_name = excluded.full_name, staff_id = excluded.staff_id,
-    specialty = excluded.specialty, is_available = excluded.is_available, active = excluded.active;
 
   -- Load bulk history first so the active reports appear at the top for the admin.
   for entry in select * from qa_report_cases order by (reporter <> 'collector'), case_id loop
     select id into strict reporter_id from qa_accounts where handle = entry.reporter;
-    select id into technician_id from public.technicians where staff_id = entry.technician;
+    select id into technician_id from public.technicians
+    where entry.technician is not null and (
+      staff_id = entry.technician or (collector_only and active and is_available)
+    ) and (not collector_only or (active and is_available))
+    order by (staff_id = entry.technician) desc, id limit 1;
     event_time := case when entry.history_months = 0 then now() - make_interval(days => entry.history_days)
       else date_trunc('month', now()) - make_interval(months => entry.history_months) + interval '2 days' end;
     deadline := now() + make_interval(days => entry.due_days);
@@ -216,7 +244,7 @@ begin
   perform public.refresh_reward_achievements(reporter_id);
   perform public.equip_reward_frame('hero');
 
-  for reporter_id in select id from qa_accounts loop
+  for reporter_id in select id from qa_accounts where not collector_only or handle = 'collector' loop
     perform set_config('request.jwt.claim.sub', reporter_id::text, true);
     select min(id) into oldest_notification from public.app_notifications where recipient_id = reporter_id;
     if oldest_notification is not null then

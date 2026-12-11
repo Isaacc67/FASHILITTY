@@ -60,13 +60,26 @@ Dashboard. [Supabase Storage deletion](https://supabase.com/docs/guides/storage/
 | `QAADMIN1` | Nur Aisyah Rahman | Dashboard totals, filters, search, pagination, assignments and review decisions |
 | `9900002` | Tan Jia En | Empty states, first submission, photos, drafts and locked rewards |
 | `9900003` | Muhammad Haziq Azman | 12 reports, every status, comments, reopen history and inbox |
-| `9900004` | Lim Yi Xuan | 46 resolved cases, leaderboard, Hero frame and nine unlocked badges |
+| `9900004` | Craemy Seng Gui Nea | 46 resolved cases, leaderboard, Hero frame and nine unlocked badges |
 | `9900005` | Priya Suresh | Three active strikes, suspension notice and blocked submissions |
 | `9900006` | Goh Jun Wei | One pending appeal, one upheld strike and one overturned strike |
 
 All six start with the password entered above. If you leave these accounts in
 the app and share a reporter login, change the demo admin's password first. The four technician
 entries `QATECH01`–`QATECH04` cover available, unavailable and inactive records.
+
+### Restore only the leaderboard collector
+
+If the old collector's Auth account was deleted, run
+
+```bash
+node supabase/testing/create-users.mjs --collector
+```
+
+Then paste `seed-reports.sql` into the SQL Editor and change
+`select false as collector_only` to `select true as collector_only`.
+This recreates the 46 resolved cases, points, achievements and Hero frame for
+`creamy@example.com`. The report numbers and timestamps are newly generated.
 
 ## Test in the app
 

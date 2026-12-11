@@ -6,7 +6,7 @@ const users = [
   ['9900001', 'admin', 'NUR AISYAH RAHMAN'],
   ['9900002', 'fresh', 'TAN JIA EN'],
   ['9900003', 'active', 'MUHAMMAD HAZIQ AZMAN'],
-  ['9900004', 'collector', 'LIM YI XUAN'],
+  ['9900004', 'collector', 'CRAEMY SENG GUI NEA', 'creamy@example.com'],
   ['9900005', 'suspended', 'PRIYA SURESH'],
   ['9900006', 'appeals', 'GOH JUN WEI'],
 ];
@@ -49,6 +49,11 @@ function readSecret(label) {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--collector')) {
+    throw new Error('Usage: node supabase/testing/create-users.mjs [--collector]');
+  }
+  const selectedUsers = args.length ? users.filter(([, handle]) => handle === 'collector') : users;
   const { SUPABASE_URL } = JSON.parse(
     await readFile(new URL('../../config/supabase.json', import.meta.url), 'utf8'),
   );
@@ -83,8 +88,8 @@ async function main() {
     if (entries.length < 100) break;
   }
 
-  for (const [id, handle, fullName] of users) {
-    const email = `fashilitty.qa.${handle}@example.com`;
+  for (const [id, handle, fullName, address] of selectedUsers) {
+    const email = address ?? `fashilitty.qa.${handle}@example.com`;
     const account = existing.get(email);
     if (account) {
       if (account.app_metadata?.fashilitty_qa !== marker || account.user_metadata?.institutional_id !== id) {
@@ -102,7 +107,9 @@ async function main() {
     });
     console.log(`Created ${email}`);
   }
-  console.log('Run seed-reports.sql in the SQL Editor for this same project.');
+  console.log(args.length
+    ? 'Run seed-reports.sql with collector_only set to true in the SQL Editor for this same project.'
+    : 'Run seed-reports.sql in the SQL Editor for this same project.');
 }
 
 main().catch((error) => {

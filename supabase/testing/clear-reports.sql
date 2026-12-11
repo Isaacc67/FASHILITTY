@@ -17,7 +17,7 @@ where options.clear_all_reports or exists (
     and u.email in (
       'fashilitty.qa.fresh@example.com', 'fashilitty.qa.active@example.com',
       'fashilitty.qa.collector@example.com', 'fashilitty.qa.suspended@example.com',
-      'fashilitty.qa.appeals@example.com'
+      'fashilitty.qa.appeals@example.com', 'creamy@example.com'
     )
 );
 
