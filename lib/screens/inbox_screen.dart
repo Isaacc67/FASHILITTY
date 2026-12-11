@@ -219,6 +219,11 @@ class _InboxScreenState extends State<InboxScreen> {
                   showCheckmark: false,
                   side: BorderSide.none,
                   selectedColor: colors.secondary,
+                  labelStyle: TextStyle(
+                    color: _unreadOnly
+                        ? colors.onPrimaryContainer
+                        : colors.onSecondary,
+                  ),
                   backgroundColor: colors.primaryContainer,
                   onSelected: (_) => setState(() => _unreadOnly = false),
                 ),
@@ -228,6 +233,11 @@ class _InboxScreenState extends State<InboxScreen> {
                   showCheckmark: false,
                   side: BorderSide.none,
                   selectedColor: colors.secondary,
+                  labelStyle: TextStyle(
+                    color: _unreadOnly
+                        ? colors.onSecondary
+                        : colors.onPrimaryContainer,
+                  ),
                   backgroundColor: colors.primaryContainer,
                   onSelected: (_) => setState(() => _unreadOnly = true),
                 ),

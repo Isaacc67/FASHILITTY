@@ -350,7 +350,9 @@ class _ReporterHomeScreenState extends State<ReporterHomeScreen> {
                               showCheckmark: false,
                               onSelected: (_) => _setFilter(filter),
                               labelStyle: TextStyle(
-                                color: colors.onPrimaryContainer,
+                                color: _filter == filter
+                                    ? colors.onSecondary
+                                    : colors.onPrimaryContainer,
                                 fontWeight: FontWeight.w700,
                               ),
                               selectedColor: colors.secondary,

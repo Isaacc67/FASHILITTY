@@ -360,7 +360,7 @@ class _ReporterRewardsHeaderState extends State<_ReporterRewardsHeader> {
                       ),
                       child: Icon(
                         Icons.emoji_events_outlined,
-                        color: colors.primary,
+                        color: colors.onSecondary,
                       ),
                     ),
                     const SizedBox(width: 12),

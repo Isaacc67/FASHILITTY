@@ -763,6 +763,11 @@ class _FilterChoiceSection extends StatelessWidget {
                   selected: selected == option.key,
                   showCheckmark: false,
                   selectedColor: colors.secondary,
+                  labelStyle: TextStyle(
+                    color: selected == option.key
+                        ? colors.onSecondary
+                        : colors.onSurface,
+                  ),
                   backgroundColor: colors.surfaceContainerLow,
                   side: BorderSide(color: colors.outlineVariant),
                   onSelected: (_) => onSelected(option.key),

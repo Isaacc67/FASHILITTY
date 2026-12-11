@@ -204,6 +204,11 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
                     selected: _priority == priority,
                     showCheckmark: false,
                     selectedColor: colors.secondary,
+                    labelStyle: TextStyle(
+                      color: _priority == priority
+                          ? colors.onSecondary
+                          : colors.onSurface,
+                    ),
                     backgroundColor: colors.surfaceContainerLow,
                     side: BorderSide(color: colors.outlineVariant),
                     padding: const EdgeInsets.symmetric(
