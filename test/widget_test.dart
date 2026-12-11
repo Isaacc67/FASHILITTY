@@ -322,14 +322,26 @@ void main() {
     await tester.enterText(title, 'Projector not working');
     await tester.enterText(description, 'The projector does not turn on.');
 
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
-    await tester.ensureVisible(dropdowns.at(0));
-    await tester.tap(dropdowns.at(0));
+    final location = find.byKey(const Key('report-location'));
+    await tester.ensureVisible(location);
+    await tester.tap(location);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Block H · Room H206').last);
+    final search = find.byKey(const Key('report-location-search'));
+    await tester.enterText(search, 'dk8');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(dropdowns.at(1));
-    await tester.tap(dropdowns.at(1));
+    expect(find.text('Lecture Halls'), findsOneWidget);
+    expect(find.text('DK7'), findsNothing);
+    await tester.enterText(search, 'swimming');
+    await tester.pumpAndSettle();
+    expect(find.text('Swimming Pool'), findsOneWidget);
+    await tester.enterText(search, 'block m m205');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block M · Room M205'));
+    await tester.pumpAndSettle();
+    expect(find.text('Block M · Room M205'), findsOneWidget);
+    final category = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(category);
+    await tester.tap(category);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Electrical').last);
     await tester.pumpAndSettle();
@@ -375,14 +387,20 @@ void main() {
       find.byKey(const Key('report-description')),
       'Water pools under the sink.',
     );
-    final dropdowns = find.byType(DropdownButtonFormField<String>);
-    await tester.ensureVisible(dropdowns.at(0));
-    await tester.tap(dropdowns.at(0));
+    final location = find.byKey(const Key('report-location'));
+    await tester.ensureVisible(location);
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('report-location-search')),
+      'h206',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Block H · Room H206').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(dropdowns.at(1));
-    await tester.tap(dropdowns.at(1));
+    final category = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(category);
+    await tester.tap(category);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Plumbing').last);
     await tester.pumpAndSettle();

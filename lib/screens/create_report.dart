@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../services/reports/report_draft_store.dart';
 import '../services/reports/report_repository.dart';
+import '../widgets/reports/report_location_field.dart';
 
 enum _LeaveReportChoice { save, discard }
 
@@ -35,13 +36,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   final _locationDetailsController = TextEditingController();
   final _imagePicker = ImagePicker();
 
-  static const _locations = [
-    'Block H · Room H206',
-    'Block D · Room D303E',
-    'Block K · Room K105',
-    'Library',
-    'Cafeteria',
-  ];
   static const _categories = [
     'Electrical',
     'Plumbing',
@@ -104,9 +98,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       _titleController.text = draft.title;
       _descriptionController.text = draft.description;
       _locationDetailsController.text = draft.locationDetails;
-      _selectedLocation = _locations.contains(draft.location)
-          ? draft.location
-          : null;
+      _selectedLocation = draft.location;
       _selectedCategory = _categories.contains(draft.category)
           ? draft.category
           : null;
@@ -457,15 +449,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             : null,
                       ),
                       const SizedBox(height: 14),
-                      _ReportDropdown(
+                      ReportLocationField(
+                        key: const Key('report-location'),
                         value: _selectedLocation,
-                        hint: strings.t('location'),
-                        values: _locations,
-                        label: (value) => value,
                         onChanged: (value) =>
                             setState(() => _selectedLocation = value),
-                        validator: (value) =>
-                            value == null ? strings.t('selectLocation') : null,
                       ),
                       const SizedBox(height: 14),
                       _ReportDropdown(
