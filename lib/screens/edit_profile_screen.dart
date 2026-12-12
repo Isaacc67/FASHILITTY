@@ -1,4 +1,6 @@
-import 'package:flutter/services.dart';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +11,7 @@ import '../widgets/auth/auth_error_banner.dart';
 import '../widgets/auth/auth_scope.dart';
 import '../widgets/auth/auth_text_field.dart';
 import '../widgets/profile/profile_avatar.dart';
+import 'profile_photo_crop_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
   EditProfileScreen({required this.user, super.key, ImagePicker? imagePicker})
@@ -22,11 +25,10 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  static const _maximumImageBytes = 5 * 1024 * 1024;
-
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   Uint8List? _selectedImageBytes;
+  bool _isPickingPhoto = false;
   bool _isSaving = false;
   String? _error;
 
@@ -43,6 +45,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _pickImage(ImageSource source) async {
+    if (_isPickingPhoto || _isSaving) return;
+    setState(() => _isPickingPhoto = true);
     try {
       final image = await widget.imagePicker.pickImage(
         source: source,
@@ -53,29 +57,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
       if (image == null) return;
       final bytes = await image.readAsBytes();
-      if (!mounted) return;
-      if (bytes.length > _maximumImageBytes) {
-        setState(() {
-          _error = AppLocalizations.of(context).t('profileImageTooLarge');
-        });
-        return;
+      final codec = await ui.instantiateImageCodec(bytes);
+      final ui.Image decoded;
+      try {
+        decoded = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
       }
+      Uint8List? cropped;
+      try {
+        if (!mounted) return;
+        final route = MaterialPageRoute<Uint8List>(
+          builder: (_) => ProfilePhotoCropScreen(image: decoded),
+        );
+        cropped = await Navigator.of(context).push(route);
+        await route.completed;
+      } finally {
+        decoded.dispose();
+      }
+      if (!mounted || cropped == null) return;
       setState(() {
-        _selectedImageBytes = bytes;
+        _selectedImageBytes = cropped;
         _error = null;
       });
-    } on PlatformException {
-      if (mounted) {
-        setState(() {
-          _error = AppLocalizations.of(context).t('profilePhotoError');
-        });
-      }
     } catch (_) {
       if (mounted) {
         setState(() {
           _error = AppLocalizations.of(context).t('profilePhotoError');
         });
       }
+    } finally {
+      if (mounted) setState(() => _isPickingPhoto = false);
     }
   }
 
@@ -119,6 +131,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
+    if (_isSaving || _isPickingPhoto) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
       _isSaving = true;
@@ -193,7 +206,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       bottom: -2,
                       child: IconButton.filled(
                         key: const Key('change-profile-photo'),
-                        onPressed: _showPhotoSourceSheet,
+                        onPressed: _isPickingPhoto || _isSaving
+                            ? null
+                            : _showPhotoSourceSheet,
                         tooltip: strings.t('changePhoto'),
                         icon: const Icon(Icons.camera_alt_rounded, size: 19),
                         style: IconButton.styleFrom(
@@ -247,7 +262,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ],
               const SizedBox(height: 28),
               ElevatedButton(
-                onPressed: _isSaving ? null : _save,
+                onPressed: _isSaving || _isPickingPhoto ? null : _save,
                 child: _isSaving
                     ? const SizedBox.square(
                         dimension: 22,

@@ -490,7 +490,10 @@ class SupabaseAuthRepository extends AuthRepository {
             .uploadBinary(
               avatarPath,
               avatarBytes,
-              fileOptions: const supabase.FileOptions(upsert: true),
+              fileOptions: const supabase.FileOptions(
+                upsert: true,
+                contentType: 'image/png',
+              ),
             )
             .timeout(const Duration(seconds: 20));
       }
