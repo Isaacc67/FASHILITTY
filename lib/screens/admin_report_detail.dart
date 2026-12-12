@@ -38,6 +38,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
   final List<ReportEvent> _events = [];
   late MaintenanceReport _report;
   bool _commentsLoading = true;
+  bool _commentsLoadFailed = false;
   bool _eventsLoading = true;
   bool _postingComment = false;
   bool _moderating = false;
@@ -73,6 +74,10 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
       setState(() => _commentsLoading = false);
       return;
     }
+    setState(() {
+      _commentsLoading = true;
+      _commentsLoadFailed = false;
+    });
     try {
       final comments = await widget.reportRepository.fetchComments(reportId);
       if (!mounted) return;
@@ -82,10 +87,12 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
           ..addAll(comments);
         _commentsLoading = false;
       });
-    } on ReportRepositoryException catch (error) {
+    } on Exception {
       if (!mounted) return;
-      setState(() => _commentsLoading = false);
-      _showError(error.message);
+      setState(() {
+        _commentsLoading = false;
+        _commentsLoadFailed = true;
+      });
     }
   }
 
@@ -114,7 +121,13 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
   Future<void> _postComment() async {
     final body = _commentController.text.trim();
     final reportId = _report.databaseId;
-    if (body.isEmpty || reportId == null || _postingComment) return;
+    if (body.isEmpty ||
+        reportId == null ||
+        _postingComment ||
+        _commentsLoading ||
+        _commentsLoadFailed) {
+      return;
+    }
     setState(() => _postingComment = true);
     try {
       final comment = await widget.reportRepository.addComment(
@@ -127,8 +140,15 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
         _comments.add(comment);
         _commentController.clear();
       });
-    } on ReportRepositoryException catch (error) {
-      if (mounted) _showError(error.message);
+    } on ReportConnectionException {
+      if (mounted) {
+        _showError(AppLocalizations.of(context).t('commentSendUnconfirmed'));
+        await _loadComments();
+      }
+    } on Exception {
+      if (mounted) {
+        _showError(AppLocalizations.of(context).t('commentSendFailed'));
+      }
     } finally {
       if (mounted) setState(() => _postingComment = false);
     }
@@ -565,6 +585,17 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
             const SizedBox(height: 10),
             if (_commentsLoading)
               const LinearProgressIndicator()
+            else if (_commentsLoadFailed)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(strings.t('commentsLoadFailed')),
+                  TextButton(
+                    onPressed: _loadComments,
+                    child: Text(strings.t('retry')),
+                  ),
+                ],
+              )
             else if (_comments.isEmpty)
               Text(strings.t('noComments'))
             else
@@ -588,6 +619,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                 Expanded(
                   child: TextField(
                     controller: _commentController,
+                    readOnly: _postingComment,
                     maxLength: 1000,
                     decoration: InputDecoration(
                       hintText: strings.t('addComment'),
@@ -602,7 +634,10 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                 const SizedBox(width: 10),
                 IconButton.filled(
                   key: const Key('send-comment-button'),
-                  onPressed: _postingComment ? null : _postComment,
+                  onPressed:
+                      _postingComment || _commentsLoading || _commentsLoadFailed
+                      ? null
+                      : _postComment,
                   icon: _postingComment
                       ? const SizedBox.square(
                           dimension: 20,

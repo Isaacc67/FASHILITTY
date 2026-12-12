@@ -31,6 +31,7 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxScreenState extends State<InboxScreen> {
   final List<AppNotification> _notifications = [];
+  final Set<String> _markingRead = {};
   bool _loading = true;
   bool _unreadOnly = false;
   AppNotification? _selectedNotification;
@@ -97,6 +98,12 @@ class _InboxScreenState extends State<InboxScreen> {
         _error = null;
       });
       widget.onUnreadChanged?.call(_unreadCount);
+    } on ReportConnectionException {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = AppLocalizations.of(context).t('reportConnectionError');
+      });
     } on ReportRepositoryException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -113,32 +120,41 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Future<void> _markRead(AppNotification notification) async {
-    if (notification.isRead) return;
+    if (notification.isRead || !_markingRead.add(notification.id)) return;
     try {
       await widget.reportRepository.markNotificationRead(notification.id);
       if (!mounted) return;
       final index = _notifications.indexWhere(
         (item) => item.id == notification.id,
       );
-      if (index != -1) {
-        setState(() {
-          _notifications[index] = notification.copyWith(readAt: DateTime.now());
-        });
-        widget.onUnreadChanged?.call(_unreadCount);
+      final readAt = DateTime.now();
+      setState(() {
+        if (index != -1 && !_notifications[index].isRead) {
+          _notifications[index] = _notifications[index].copyWith(
+            readAt: readAt,
+          );
+        }
+        final selected = _selectedNotification;
+        if (selected?.id == notification.id) {
+          _selectedNotification = selected!.copyWith(readAt: readAt);
+        }
+      });
+      widget.onUnreadChanged?.call(_unreadCount);
+    } on ReportConnectionException {
+      if (mounted) {
+        _showError(AppLocalizations.of(context).t('reportConnectionError'));
       }
     } on ReportRepositoryException catch (error) {
       if (!mounted) return;
       _showError(error.message);
+    } finally {
+      _markingRead.remove(notification.id);
     }
   }
 
   Future<void> _openNotification(AppNotification notification) async {
+    setState(() => _selectedNotification = notification);
     await _markRead(notification);
-    if (!mounted) return;
-    final current = _notifications.where((item) => item.id == notification.id);
-    setState(() {
-      _selectedNotification = current.isEmpty ? notification : current.first;
-    });
   }
 
   void _showError(String message) {
@@ -541,6 +557,9 @@ class _NotificationDetail extends StatelessWidget {
                       ),
                     ),
                   ),
+                ] else if (notification.type == 'new_comment') ...[
+                  const SizedBox(height: 12),
+                  Text(strings.t('commentPreviewUnavailable')),
                 ],
                 const SizedBox(height: 20),
                 Divider(color: colors.outlineVariant),

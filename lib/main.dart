@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -92,6 +93,12 @@ class FashilittyApp extends StatelessWidget {
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: settingsController.themeMode,
+            builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: Theme.of(context).brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark,
+              child: child ?? const SizedBox.shrink(),
+            ),
             locale: settingsController.locale,
             supportedLocales: const [Locale('en'), Locale('ms'), Locale('zh')],
             localizationsDelegates: const [

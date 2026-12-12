@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -8,11 +9,13 @@ import 'package:tarcare/models/app_user.dart';
 import 'package:tarcare/models/app_notification.dart';
 import 'package:tarcare/models/maintenance_report.dart';
 import 'package:tarcare/models/reporting_status.dart';
+import 'package:tarcare/models/reward_models.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
 import 'package:tarcare/services/reports/report_draft_store.dart';
 import 'package:tarcare/services/reports/report_history_store.dart';
 import 'package:tarcare/services/reports/report_repository.dart';
+import 'package:tarcare/services/rewards/rewards_repository.dart';
 import 'package:tarcare/services/users/technician_repository.dart';
 import 'package:tarcare/settings/app_settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -117,6 +120,9 @@ void main() {
     await tester.tap(
       find.byKey(const Key('inbox-notification-completed-report')),
     );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification-detail')), findsOneWidget);
+    repository.markReadGate.complete();
     await tester.pumpAndSettle();
     final view = find.byKey(const Key('inbox-view-report'));
     await _dragUntilFound(tester, view);
@@ -685,6 +691,45 @@ void main() {
     expect(find.byIcon(Icons.refresh_rounded), findsWidgets);
   });
 
+  testWidgets('direct resolution does not invent earlier progress steps', (
+    tester,
+  ) async {
+    final report = MaintenanceReport(
+      id: 'TC-2003',
+      databaseId: 'direct-resolution',
+      title: 'Directly resolved test report',
+      location: 'Block H',
+      category: 'Electrical',
+      description: 'A report closed directly after submission.',
+      assignedTechnician: 'Test Technician · Electrical',
+      assignedTechnicianId: 'test-technician',
+    );
+    final repository = InMemoryReportRepository([report]);
+    await repository.updateReport(
+      report: report,
+      status: 'Resolved',
+      priority: 'Low',
+      category: report.category,
+      location: report.location,
+      isEscalated: false,
+      assignedTechnicianId: report.assignedTechnicianId,
+    );
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: '2414248', password: 'test-password');
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, reportRepository: repository),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Resolved'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(report.title));
+    await tester.pumpAndSettle();
+    await _dragUntilFound(tester, find.text('Problem resolved'));
+    expect(find.text('Problem resolved'), findsOneWidget);
+    expect(find.text('Under review'), findsNothing);
+    expect(find.text('Maintenance work started'), findsNothing);
+  });
+
   testWidgets('report evidence appears for reporters and administrators', (
     tester,
   ) async {
@@ -775,6 +820,34 @@ void main() {
             .dy,
       ),
     );
+  });
+
+  testWidgets('offline Rewards refresh shows Retry and keeps points visible', (
+    tester,
+  ) async {
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: '2414248', password: 'test-password');
+    final rewards = _ReconnectableRewardsRepository();
+    await tester.pumpWidget(
+      _testApp(authRepository: auth, rewardsRepository: rewards),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bottom-nav-rewards')));
+    await tester.pumpAndSettle();
+
+    rewards.offline = true;
+    await tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load rewards.'), findsOneWidget);
+    expect(find.byKey(const Key('reward-total-points')), findsOneWidget);
+
+    rewards.offline = false;
+    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load rewards.'), findsNothing);
+    expect(find.byKey(const Key('reward-total-points')), findsOneWidget);
   });
 
   testWidgets('reporter can open points badges frames and leaderboard', (
@@ -1314,6 +1387,22 @@ void main() {
     await tester.tap(find.byKey(const Key('admin-report-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('escalated-reports-banner')), findsOneWidget);
+
+    await _selectAdminReportStatus(tester, 'Resolved');
+    final search = find.byKey(const Key('admin-report-search'));
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'no matching report');
+    await tester.pumpAndSettle();
+    expect(find.text('Air conditioner rosak'), findsNothing);
+
+    final banner = find.byKey(const Key('escalated-reports-banner'));
+    await tester.ensureVisible(banner);
+    await tester.pumpAndSettle();
+    await tester.tap(banner);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    expect(find.text('Air conditioner rosak'), findsOneWidget);
   });
 
   testWidgets('closed reports require confirmation before reopening', (
@@ -1704,6 +1793,7 @@ FashilittyApp _testApp({
   AppSettingsController? settingsController,
   ReportRepository? reportRepository,
   TechnicianRepository? technicianRepository,
+  RewardsRepository? rewardsRepository,
   ReportDraftStore? reportDraftStore,
   ReportHistoryStore? reportHistoryStore,
 }) {
@@ -1712,7 +1802,7 @@ FashilittyApp _testApp({
     technicianRepository: technicianRepository ?? _TestTechnicianRepository(),
     reportRepository:
         reportRepository ?? InMemoryReportRepository(sampleReports),
-    rewardsRepository: InMemoryRewardsRepository(),
+    rewardsRepository: rewardsRepository ?? InMemoryRewardsRepository(),
     settingsController: settingsController,
     reportDraftStore: reportDraftStore,
     reportHistoryStore: reportHistoryStore,
@@ -1796,8 +1886,28 @@ Future<void> _openAndFillRegistration(
   );
 }
 
+class _ReconnectableRewardsRepository extends InMemoryRewardsRepository {
+  bool offline = false;
+
+  @override
+  Future<RewardsDashboard> fetchDashboard(AppUser user) async {
+    if (offline) {
+      throw const RewardsRepositoryException('Could not load rewards.');
+    }
+    return super.fetchDashboard(user);
+  }
+}
+
 class _ReportIdentityRepository extends InMemoryReportRepository {
   _ReportIdentityRepository(super.reports, {super.notifications});
+
+  final markReadGate = Completer<void>();
+
+  @override
+  Future<void> markNotificationRead(String notificationId) async {
+    await markReadGate.future;
+    await super.markNotificationRead(notificationId);
+  }
 
   @override
   Future<ReporterIdentity?> fetchReporterIdentity(

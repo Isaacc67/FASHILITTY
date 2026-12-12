@@ -289,17 +289,20 @@ class _TechnicianManagementScreenState
             ),
             const SizedBox(height: 20),
           ],
-          Row(
-            children: [
-              _TeamStat(
-                value: widget.technicians.length,
-                label: strings.t('total'),
-              ),
-              const SizedBox(width: 8),
-              _TeamStat(value: available, label: strings.t('available')),
-              const SizedBox(width: 8),
-              _TeamStat(value: overloaded, label: strings.t('overloaded')),
-            ],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _TeamStat(
+                  value: widget.technicians.length,
+                  label: strings.t('total'),
+                ),
+                const SizedBox(width: 8),
+                _TeamStat(value: available, label: strings.t('available')),
+                const SizedBox(width: 8),
+                _TeamStat(value: overloaded, label: strings.t('overloaded')),
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           TextField(
@@ -371,7 +374,7 @@ class _TeamStat extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 18),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(22),
@@ -387,11 +390,14 @@ class _TeamStat extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: colors.onSurface),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(color: colors.onSurface),
+              ),
             ),
           ],
         ),

@@ -641,9 +641,11 @@ class _ReportPill extends StatelessWidget {
       null => colors.surface,
       _ => colors.primaryContainer,
     };
-    final foreground = status == 'Rejected'
-        ? colors.onErrorContainer
-        : colors.onPrimaryContainer;
+    final foreground = switch (status) {
+      'Rejected' => colors.onErrorContainer,
+      'Resolved' => colors.onSecondary,
+      _ => colors.onPrimaryContainer,
+    };
     final icon = switch (status) {
       'Rejected' => Icons.block_rounded,
       'Resolved' => Icons.check_circle_rounded,

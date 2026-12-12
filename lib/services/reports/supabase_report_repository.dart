@@ -287,8 +287,8 @@ class SupabaseReportRepository implements ReportRepository {
   }
 
   @override
-  Future<List<ReportComment>> fetchComments(String reportDatabaseId) async {
-    try {
+  Future<List<ReportComment>> fetchComments(String reportDatabaseId) {
+    return _reportRequest(() async {
       final rows = await _client
           .from('report_comments')
           .select(
@@ -297,9 +297,7 @@ class SupabaseReportRepository implements ReportRepository {
           .eq('report_id', reportDatabaseId)
           .order('created_at');
       return rows.map(_mapComment).toList();
-    } on supabase.PostgrestException catch (error) {
-      throw ReportRepositoryException(error.message);
-    }
+    });
   }
 
   @override
@@ -307,8 +305,8 @@ class SupabaseReportRepository implements ReportRepository {
     required String reportDatabaseId,
     required AppUser author,
     required String body,
-  }) async {
-    try {
+  }) {
+    return _reportRequest(() async {
       final row = await _client
           .from('report_comments')
           .insert({
@@ -321,73 +319,69 @@ class SupabaseReportRepository implements ReportRepository {
           )
           .single();
       return _mapComment(row);
-    } on supabase.PostgrestException catch (error) {
-      throw ReportRepositoryException(error.message);
-    }
+    });
   }
 
   @override
-  Future<List<AppNotification>> fetchNotifications(AppUser user) async {
-    try {
-      if (user.role == UserRole.reporter) {
-        try {
-          await _client
-              .rpc('sync_reporting_notices')
-              .timeout(const Duration(seconds: 5));
-        } on supabase.PostgrestException {
-          // Existing Inbox entries remain available if sync fails.
-        } on TimeoutException {
-          // A later refresh can still deliver the expiry notice.
-        } on http.ClientException {
-          // The regular Inbox query handles connection errors as usual.
+  Future<List<AppNotification>> fetchNotifications(AppUser user) =>
+      _reportRequest(() async {
+        if (user.role == UserRole.reporter) {
+          try {
+            await _client
+                .rpc('sync_reporting_notices')
+                .timeout(const Duration(seconds: 5));
+          } on supabase.PostgrestException {
+            // Existing Inbox entries remain available if sync fails.
+          } on TimeoutException {
+            // A later refresh can still deliver the expiry notice.
+          } on http.ClientException {
+            // The regular Inbox query handles connection errors as usual.
+          }
         }
-      }
-      final rows = await _client
-          .from('app_notifications')
-          .select(
-            'id, recipient_id, report_id, notification_type, data, created_at, read_at',
-          )
-          .order('created_at', ascending: false);
-      return rows.map((row) {
-        final data = row['data'] as Map<String, dynamic>? ?? const {};
-        return AppNotification(
-          id: '${row['id']}',
-          recipientId: row['recipient_id'] as String,
-          type: row['notification_type'] as String,
-          createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
-          reportDatabaseId: row['report_id'] as String?,
-          reportNumber: data['report_number']?.toString(),
-          reportTitle: data['report_title'] as String?,
-          status: data['status'] == null
-              ? null
-              : _displayValue(data['status'] as String),
-          actorName: data['actor_name'] as String?,
-          commentBody: data['comment_body'] as String?,
-          moderationReason: data['moderation_reason'] as String?,
-          moderationDeadline: DateTime.tryParse(
-            data['moderation_deadline']?.toString() ?? '',
-          ),
-          readAt: row['read_at'] == null
-              ? null
-              : DateTime.parse(row['read_at'] as String).toLocal(),
-        );
-      }).toList();
-    } on supabase.PostgrestException catch (error) {
-      throw ReportRepositoryException(error.message);
-    }
-  }
+        final rows = await _client
+            .from('app_notifications')
+            .select(
+              'id, recipient_id, report_id, notification_type, data, created_at, read_at',
+            )
+            .order('created_at', ascending: false);
+        return rows.map((row) {
+          final data = row['data'] as Map<String, dynamic>? ?? const {};
+          return AppNotification(
+            id: '${row['id']}',
+            recipientId: row['recipient_id'] as String,
+            type: row['notification_type'] as String,
+            createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+            reportDatabaseId: row['report_id'] as String?,
+            reportNumber: data['report_number']?.toString(),
+            reportTitle: data['report_title'] as String?,
+            status: data['status'] == null
+                ? null
+                : _displayValue(data['status'] as String),
+            actorName: data['actor_name'] as String?,
+            commentBody: data['comment_body'] as String?,
+            moderationReason: data['moderation_reason'] as String?,
+            moderationDeadline: DateTime.tryParse(
+              data['moderation_deadline']?.toString() ?? '',
+            ),
+            readAt: row['read_at'] == null
+                ? null
+                : DateTime.parse(row['read_at'] as String).toLocal(),
+          );
+        }).toList();
+      });
 
   @override
   Future<void> markNotificationRead(String notificationId) async {
     try {
-      await _client.rpc(
-        'mark_notification_read',
-        params: {'target_notification_id': int.parse(notificationId)},
+      final id = int.parse(notificationId);
+      await _reportRequest(
+        () => _client.rpc(
+          'mark_notification_read',
+          params: {'target_notification_id': id},
+        ),
       );
     } on FormatException {
       throw const ReportRepositoryException('Invalid notification.');
-    } on supabase.PostgrestException catch (error) {
-      throw ReportRepositoryException(error.message);
     }
   }
 

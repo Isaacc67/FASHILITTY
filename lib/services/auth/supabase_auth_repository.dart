@@ -195,6 +195,35 @@ class SupabaseAuthRepository extends AuthRepository {
         return null;
       }
       if (profiles.isEmpty) {
+        // A cached Google identity does not prove the Auth account still exists.
+        final session = _client.auth.currentSession;
+        if (session == null) return null;
+        final token = session.accessToken;
+        try {
+          await _client.auth
+              .getUser(token)
+              .timeout(const Duration(seconds: 12));
+        } on supabase.AuthException catch (error) {
+          if (_client.auth.currentSession?.accessToken != token ||
+              _isPasswordRecovery) {
+            return null;
+          }
+          if (const {'401', '403', '404'}.contains(error.statusCode) ||
+              const {
+                'user_not_found',
+                'session_not_found',
+                'bad_jwt',
+              }.contains(error.code)) {
+            await _client.auth.signOut(scope: supabase.SignOutScope.local);
+            return null;
+          }
+          _resetFailedProfileLoad(userId);
+          throw const AuthException('Unable to start your session.');
+        }
+        if (_client.auth.currentSession?.accessToken != token ||
+            _isPasswordRecovery) {
+          return null;
+        }
         _currentUser = null;
         _needsGoogleProfile = allowGoogleSetup;
         _isLoading = false;
@@ -229,6 +258,7 @@ class SupabaseAuthRepository extends AuthRepository {
   void _resetFailedProfileLoad(String userId) {
     if (_client.auth.currentUser?.id != userId || _isPasswordRecovery) return;
     _currentUser = null;
+    _needsGoogleProfile = false;
     _isLoading = false;
     notifyListeners();
   }

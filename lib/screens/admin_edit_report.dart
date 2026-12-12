@@ -374,7 +374,10 @@ class _StatusOption extends StatelessWidget {
                   color: selected ? colors.secondary : colors.surface,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: colors.primary),
+                child: Icon(
+                  icon,
+                  color: selected ? colors.onSecondary : colors.primary,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

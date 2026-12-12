@@ -32,6 +32,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
   final List<ReportComment> _comments = [];
   final List<ReportEvent> _events = [];
   bool _commentsLoading = true;
+  bool _commentsLoadFailed = false;
   bool _postingComment = false;
 
   @override
@@ -71,6 +72,10 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
       _commentsLoading = false;
       return;
     }
+    setState(() {
+      _commentsLoading = true;
+      _commentsLoadFailed = false;
+    });
     try {
       final comments = await widget.reportRepository.fetchComments(reportId);
       if (!mounted) return;
@@ -80,21 +85,25 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
           ..addAll(comments);
         _commentsLoading = false;
       });
-    } on ReportRepositoryException catch (error) {
-      if (!mounted) return;
-      setState(() => _commentsLoading = false);
-      _showError(error.message);
     } on Exception {
       if (!mounted) return;
-      setState(() => _commentsLoading = false);
-      _showError(AppLocalizations.of(context).t('reportRefreshError'));
+      setState(() {
+        _commentsLoading = false;
+        _commentsLoadFailed = true;
+      });
     }
   }
 
   Future<void> _postComment() async {
     final body = _commentController.text.trim();
     final reportId = widget.report.databaseId;
-    if (body.isEmpty || reportId == null || _postingComment) return;
+    if (body.isEmpty ||
+        reportId == null ||
+        _postingComment ||
+        _commentsLoading ||
+        _commentsLoadFailed) {
+      return;
+    }
     setState(() => _postingComment = true);
     try {
       final comment = await widget.reportRepository.addComment(
@@ -107,8 +116,15 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
         _comments.add(comment);
         _commentController.clear();
       });
-    } on ReportRepositoryException catch (error) {
-      if (mounted) _showError(error.message);
+    } on ReportConnectionException {
+      if (mounted) {
+        _showError(AppLocalizations.of(context).t('commentSendUnconfirmed'));
+        await _loadComments();
+      }
+    } on Exception {
+      if (mounted) {
+        _showError(AppLocalizations.of(context).t('commentSendFailed'));
+      }
     } finally {
       if (mounted) setState(() => _postingComment = false);
     }
@@ -125,6 +141,9 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
     MaintenanceReport report,
   ) {
     final assigned = report.assignedTechnician != 'Unassigned';
+    bool reached(String status) =>
+        report.status == status ||
+        _events.any((event) => event.status == status);
     final wasReopened =
         report.status != 'Resolved' &&
         report.status != 'Rejected' &&
@@ -145,7 +164,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
       steps.addAll([
         _ProgressStep(
           title: strings.t('underReviewTimeline'),
-          detail: strings.t('facilitiesReviewed'),
+          detail: strings.t('awaitingReview'),
           state: _ProgressState.pending,
         ),
         _ProgressStep(
@@ -157,15 +176,21 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
       return steps;
     }
 
-    steps.add(
-      _ProgressStep(
-        title: strings.t('underReviewTimeline'),
-        detail: strings.t('facilitiesReviewed'),
-        state: report.status == 'Under Review' && !wasReopened
-            ? _ProgressState.current
-            : _ProgressState.complete,
-      ),
-    );
+    if (reached('Under Review')) {
+      steps.add(
+        _ProgressStep(
+          title: strings.t('underReviewTimeline'),
+          detail: strings.t(
+            report.status == 'Under Review'
+                ? 'reviewInProgress'
+                : 'facilitiesReviewed',
+          ),
+          state: report.status == 'Under Review' && !wasReopened
+              ? _ProgressState.current
+              : _ProgressState.complete,
+        ),
+      );
+    }
     if (wasReopened) {
       steps.add(
         _ProgressStep(
@@ -204,7 +229,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
             : _ProgressState.pending,
       ),
     );
-    if (report.status == 'In Progress' || report.status == 'Resolved') {
+    if (reached('In Progress')) {
       steps.add(
         _ProgressStep(
           title: strings.t('maintenanceStarted'),
@@ -234,6 +259,11 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
     final report = widget.report;
     final rejected = report.status == 'Rejected';
     final resolved = report.status == 'Resolved';
+    final statusForeground = rejected
+        ? colors.onErrorContainer
+        : resolved
+        ? colors.onSecondary
+        : colors.onPrimaryContainer;
 
     return Scaffold(
       body: SafeArea(
@@ -283,9 +313,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                           ? Icons.check_circle_rounded
                           : Icons.schedule_rounded,
                       size: 18,
-                      color: rejected
-                          ? colors.onErrorContainer
-                          : colors.onPrimaryContainer,
+                      color: statusForeground,
                     ),
                     const SizedBox(width: 7),
                     Flexible(
@@ -294,9 +322,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                             ? '${strings.dataLabel(report.status)} · ${strings.t('strikeIssued')}'
                             : strings.dataLabel(report.status),
                         style: TextStyle(
-                          color: rejected
-                              ? colors.onErrorContainer
-                              : colors.onPrimaryContainer,
+                          color: statusForeground,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -414,6 +440,17 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
               Text(strings.t('reportCommentsOffline'))
             else if (_commentsLoading)
               const LinearProgressIndicator()
+            else if (_commentsLoadFailed)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(strings.t('commentsLoadFailed')),
+                  TextButton(
+                    onPressed: _loadComments,
+                    child: Text(strings.t('retry')),
+                  ),
+                ],
+              )
             else if (_comments.isEmpty)
               Text(strings.t('noComments'))
             else
@@ -439,6 +476,7 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                     child: TextField(
                       key: const Key('reporter-comment-field'),
                       controller: _commentController,
+                      readOnly: _postingComment,
                       maxLength: 1000,
                       decoration: InputDecoration(
                         hintText: strings.t('addComment'),
@@ -453,7 +491,12 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                   const SizedBox(width: 10),
                   IconButton.filled(
                     key: const Key('reporter-send-comment'),
-                    onPressed: _postingComment ? null : _postComment,
+                    onPressed:
+                        _postingComment ||
+                            _commentsLoading ||
+                            _commentsLoadFailed
+                        ? null
+                        : _postComment,
                     icon: _postingComment
                         ? const SizedBox.square(
                             dimension: 20,
@@ -600,7 +643,11 @@ class _ProgressTimeline extends StatelessWidget {
                         ),
                         child: Icon(
                           iconFor(steps[index].state),
-                          color: foregroundFor(steps[index].state),
+                          color: switch (steps[index].state) {
+                            _ProgressState.resolved ||
+                            _ProgressState.complete => colors.onSecondary,
+                            final state => foregroundFor(state),
+                          },
                           size: 22,
                         ),
                       ),

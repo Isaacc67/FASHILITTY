@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../models/app_user.dart';
@@ -29,7 +32,7 @@ class SupabaseRewardsRepository implements RewardsRepository {
             .select('achievement_id, unlocked_at')
             .eq('user_id', user.id),
         _client.rpc('get_monthly_rewards_leaderboard'),
-      ]);
+      ]).timeout(const Duration(seconds: 12));
       final profileRow = results[0] as Map<String, dynamic>;
       final transactionRows = results[1] as List<dynamic>;
       final achievementRows = results[2] as List<dynamic>;
@@ -75,6 +78,10 @@ class SupabaseRewardsRepository implements RewardsRepository {
             )
             .toList(),
       );
+    } on TimeoutException {
+      throw _loadConnectionError;
+    } on http.ClientException {
+      throw _loadConnectionError;
     } on supabase.PostgrestException catch (error) {
       throw RewardsRepositoryException(error.message);
     }
@@ -83,11 +90,24 @@ class SupabaseRewardsRepository implements RewardsRepository {
   @override
   Future<void> equipFrame(AppUser user, String frameId) async {
     try {
-      await _client.rpc('equip_reward_frame', params: {'new_frame': frameId});
+      await _client
+          .rpc('equip_reward_frame', params: {'new_frame': frameId})
+          .timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      throw _equipConnectionError;
+    } on http.ClientException {
+      throw _equipConnectionError;
     } on supabase.PostgrestException catch (error) {
       throw RewardsRepositoryException(error.message);
     }
   }
+
+  static const _loadConnectionError = RewardsRepositoryException(
+    'Could not load rewards. Check your connection and try again.',
+  );
+  static const _equipConnectionError = RewardsRepositoryException(
+    'Could not confirm the frame change. Reopen Profile Frames to check.',
+  );
 }
 
 PointTransaction _mapTransaction(Map<String, dynamic> row) {

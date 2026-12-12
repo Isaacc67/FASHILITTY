@@ -56,7 +56,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _escalatedOnly = false;
   String _search = '';
   int _selectedTab = 0;
-  bool _techniciansLoading = true;
+  bool _techniciansLoading = false;
   String? _techniciansError;
   int _unreadCount = 0;
   int _inboxVersion = 0;
@@ -87,6 +87,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _loadTechnicians() async {
+    if (_techniciansLoading) return;
+    setState(() {
+      _techniciansLoading = true;
+      _techniciansError = null;
+    });
     try {
       final technicians = await widget.technicianRepository.fetchTechnicians();
       if (!mounted) return;
@@ -409,7 +414,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         index: _selectedTab,
         children: [
           _buildDashboard(strings, colors),
-          if (!_teamLoaded)
+          if (_techniciansLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (_techniciansError case final String error)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(error, textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: _loadTechnicians,
+                      child: Text(strings.t('retry')),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (!_teamLoaded)
             Center(
               child: _selectedTab != 1
                   ? const SizedBox.shrink()
@@ -496,6 +519,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               if (_techniciansError != null) ...[
                 const SizedBox(height: 10),
                 Text(_techniciansError!, style: TextStyle(color: colors.error)),
+                TextButton(
+                  onPressed: _loadTechnicians,
+                  child: Text(strings.t('retry')),
+                ),
               ],
               if (_summaryError)
                 TextButton(
@@ -510,9 +537,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   borderRadius: BorderRadius.circular(20),
                   child: InkWell(
                     onTap: () {
+                      _searchController.clear();
                       setState(() {
                         _escalatedOnly = true;
                         _statusFilter = 'Open';
+                        _priorityFilter = null;
+                        _categoryFilter = null;
+                        _technicianFilter = null;
+                        _search = '';
                       });
                       _loadPage();
                     },

@@ -103,7 +103,44 @@ class _RewardsScreenState extends State<RewardsScreen> {
                       ),
                     ),
                   )
-          : _buildDashboard(context, _dashboard!),
+          : Column(
+              children: [
+                if (_error case final String error)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Material(
+                        color: colors.errorContainer,
+                        borderRadius: BorderRadius.circular(16),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  error,
+                                  style: TextStyle(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _load,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: colors.onErrorContainer,
+                                ),
+                                child: Text(strings.t('retry')),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(child: _buildDashboard(context, _dashboard!)),
+              ],
+            ),
     );
     return widget.embedded ? content : Scaffold(body: content);
   }
