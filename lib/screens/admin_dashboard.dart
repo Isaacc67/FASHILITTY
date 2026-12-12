@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/maintenance_report.dart';
 import '../models/technician.dart';
+import '../services/reports/report_history_store.dart';
 import '../services/reports/report_repository.dart';
 import '../services/users/technician_repository.dart';
 import '../widgets/navigation/floating_dashboard_chrome.dart';
@@ -22,6 +23,7 @@ class AdminDashboardScreen extends StatefulWidget {
     required this.technicianRepository,
     required this.user,
     required this.onLogout,
+    this.historyStore,
     super.key,
   });
 
@@ -29,6 +31,7 @@ class AdminDashboardScreen extends StatefulWidget {
   final TechnicianRepository technicianRepository;
   final AppUser user;
   final VoidCallback onLogout;
+  final ReportHistoryStore? historyStore;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -46,6 +49,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _teamLoaded = false;
   bool _pageLoading = false;
   bool _pageError = false;
+  ReportHistorySnapshot? _cachedPage;
+  Future<void>? _cacheSync;
   int? _nextCursor;
   int _pageRequest = 0;
   int _summaryRequest = 0;
@@ -74,6 +79,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void initState() {
     super.initState();
     _loadPage();
+    _cacheLatestReports();
     _loadSummary();
     _loadTechnicians();
     _loadUnreadCount();
@@ -152,7 +158,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
     );
     if (!mounted) return;
-    await Future.wait([_loadPage(), _loadSummary()]);
+    await Future.wait([_loadPage(), _loadSummary(), _cacheLatestReports()]);
+  }
+
+  Future<void> _cacheLatestReports() async {
+    final store = widget.historyStore;
+    if (store == null) return;
+    final inProgress = _cacheSync;
+    if (inProgress != null) {
+      await inProgress;
+      if (!mounted) return;
+    }
+    final sync = _saveLatestReports(store);
+    _cacheSync = sync;
+    try {
+      await sync;
+    } finally {
+      if (_cacheSync == sync) _cacheSync = null;
+    }
+  }
+
+  Future<void> _saveLatestReports(ReportHistoryStore store) async {
+    final admin = widget.user;
+    try {
+      final latest = await widget.reportRepository.fetchReportPage(
+        admin,
+        const ReportQuery(status: null),
+      );
+      if (mounted) await store.replace(admin.id, latest.reports);
+    } on Exception {
+      // The live dashboard and the previous snapshot remain available.
+    }
   }
 
   Future<void> _loadTeamReports() async {
@@ -332,6 +368,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _searchDelay?.cancel();
     final cursor = more ? _nextCursor : null;
     if (more && (_pageLoading || cursor == null)) return;
+    final query = ReportQuery(
+      status: _statusFilter,
+      search: _search,
+      priority: _priorityFilter,
+      category: _categoryFilter,
+      technician: _technicianFilter,
+      escalatedOnly: _escalatedOnly,
+    );
     final request = ++_pageRequest;
     setState(() {
       _pageLoading = true;
@@ -344,28 +388,57 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     try {
       final page = await widget.reportRepository.fetchReportPage(
         widget.user,
-        ReportQuery(
-          status: _statusFilter,
-          search: _search,
-          priority: _priorityFilter,
-          category: _categoryFilter,
-          technician: _technicianFilter,
-          escalatedOnly: _escalatedOnly,
-        ),
+        query,
         before: cursor,
       );
       if (!mounted || request != _pageRequest) return;
       setState(() {
+        _cachedPage = null;
         _reports.addAll(page.reports);
         _nextCursor = page.nextCursor;
       });
+    } on ReportConnectionException {
+      if (more && mounted && request == _pageRequest) {
+        setState(() => _pageError = true);
+      } else {
+        await _showSavedPage(query, request);
+      }
     } on ReportRepositoryException {
-      if (mounted && request == _pageRequest) setState(() => _pageError = true);
+      if (mounted && request == _pageRequest) {
+        setState(() {
+          _cachedPage = null;
+          _pageError = true;
+        });
+      }
     } finally {
       if (mounted && request == _pageRequest) {
         setState(() => _pageLoading = false);
       }
     }
+  }
+
+  Future<void> _showSavedPage(ReportQuery query, int request) async {
+    if (!mounted || request != _pageRequest) return;
+    ReportHistorySnapshot? snapshot;
+    try {
+      snapshot = await widget.historyStore?.load(widget.user.id);
+    } on Exception {
+      // An unreadable cache is treated as no saved reports.
+    }
+    if (!mounted || request != _pageRequest) return;
+    setState(() {
+      _cachedPage = snapshot?.lastRefreshedAt == null ? null : snapshot;
+      _pageError = _cachedPage == null;
+      if (_cachedPage case final saved?) {
+        _reports
+          ..clear()
+          ..addAll(saved.reports.where(query.matches));
+      }
+    });
+  }
+
+  Future<void> _refreshDashboard() async {
+    await Future.wait([_loadPage(), _loadSummary(), _cacheLatestReports()]);
   }
 
   Future<void> _loadSummary() async {
@@ -483,6 +556,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Widget _buildDashboard(AppLocalizations strings, ColorScheme colors) {
     final summary = _summary;
+    final savedAt = _cachedPage?.lastRefreshedAt;
     return SafeArea(
       bottom: false,
       child: Stack(
@@ -625,9 +699,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               const SizedBox(height: 16),
               if (_pageLoading) const LinearProgressIndicator(),
+              if (savedAt != null) ...[
+                Text(strings.t('adminSavedReports')),
+                Text(
+                  strings.t('reportHistoryLastRefresh', {
+                    'date': MaterialLocalizations.of(context)
+                        .formatShortDate(savedAt),
+                    'time': MaterialLocalizations.of(context)
+                        .formatTimeOfDay(TimeOfDay.fromDateTime(savedAt)),
+                  }),
+                ),
+                TextButton(
+                  onPressed: _pageLoading ? null : _refreshDashboard,
+                  child: Text(strings.t('retry')),
+                ),
+              ],
               if (_pageError)
                 TextButton(
-                  onPressed: () => _loadPage(more: _nextCursor != null),
+                  onPressed: _nextCursor != null
+                      ? () => _loadPage(more: true)
+                      : _refreshDashboard,
                   child: Text(strings.t('retry')),
                 ),
               if (_reports.isEmpty && !_pageLoading && !_pageError)
@@ -646,7 +737,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 _AdminReportCard(
                   report: report,
                   reportRepository: widget.reportRepository,
-                  onTap: () => _openReport(report),
+                  onTap: savedAt == null ? () => _openReport(report) : null,
                 ),
                 const SizedBox(height: 14),
               ],
@@ -857,7 +948,7 @@ class _AdminReportCard extends StatelessWidget {
 
   final MaintenanceReport report;
   final ReportRepository reportRepository;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -898,7 +989,7 @@ class _AdminReportCard extends StatelessWidget {
                     ),
                     child: ReportEvidenceImage(
                       key: Key('admin-report-thumbnail-${report.id}'),
-                      evidencePath: report.evidencePath,
+                      evidencePath: onTap == null ? null : report.evidencePath,
                       reportRepository: reportRepository,
                       width: 47.6,
                       height: 47.6,
@@ -922,11 +1013,12 @@ class _AdminReportCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.onSurfaceVariant,
-                    size: 30,
-                  ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.onSurfaceVariant,
+                      size: 30,
+                    ),
                 ],
               ),
               const SizedBox(height: 12),

@@ -8,9 +8,10 @@ import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 import '../../config/app_config.dart';
 import '../../models/app_user.dart';
 import 'auth_repository.dart';
+import 'profile_cache.dart';
 
 class SupabaseAuthRepository extends AuthRepository {
-  SupabaseAuthRepository(this._client) {
+  SupabaseAuthRepository(this._client, {this.profileCache}) {
     _authSubscription = _client.auth.onAuthStateChange.listen(
       _handleAuthStateChange,
       onError: (Object error, StackTrace _) {
@@ -38,6 +39,7 @@ class SupabaseAuthRepository extends AuthRepository {
   }
 
   final supabase.SupabaseClient _client;
+  final ProfileCache? profileCache;
   late final StreamSubscription<supabase.AuthState> _authSubscription;
   AppUser? _currentUser;
   bool _isLoading = true;
@@ -235,6 +237,7 @@ class SupabaseAuthRepository extends AuthRepository {
       }
       final user = _mapProfile(profiles.single);
       _currentUser = user;
+      unawaited(_saveProfileCache(user, DateTime.now()));
       _needsGoogleProfile = false;
       _isLoading = false;
       notifyListeners();
@@ -247,12 +250,69 @@ class SupabaseAuthRepository extends AuthRepository {
       _resetFailedProfileLoad(userId);
       throw AuthException(error.message);
     } on http.ClientException {
+      if (_isActiveProfile(userId)) return _currentUser;
       _resetFailedProfileLoad(userId);
       throw const AuthException('Unable to start your session.');
     } on TimeoutException {
+      if (_isActiveProfile(userId)) return _currentUser;
       _resetFailedProfileLoad(userId);
       throw const AuthException('Unable to start your session.');
     }
+  }
+
+  bool _isActiveProfile(String userId) =>
+      !_isPasswordRecovery &&
+      _currentUser?.id == userId &&
+      _client.auth.currentUser?.id == userId;
+
+  Future<void> _saveProfileCache(AppUser user, DateTime syncedAt) async {
+    try {
+      await profileCache?.save(user, syncedAt);
+    } on Exception {
+      // A local storage error must not interrupt a confirmed online operation.
+    }
+  }
+
+  @override
+  Future<CachedProfile?> refreshProfileDetails() async {
+    final user = _currentUser;
+    if (user == null || !_isActiveProfile(user.id)) return null;
+
+    try {
+      final profile = await _client
+          .from('profiles')
+          .select()
+          .eq('id', user.id)
+          .single()
+          .timeout(const Duration(seconds: 12));
+      if (!_isActiveProfile(user.id) || _currentUser != user) return null;
+      final updated = _mapProfile(profile);
+      _currentUser = updated;
+      notifyListeners();
+      await _saveProfileCache(updated, DateTime.now());
+      return null;
+    } on supabase.PostgrestException catch (error) {
+      throw AuthException(error.message);
+    } on supabase.AuthRetryableFetchException {
+      return _loadCachedProfile(user);
+    } on http.ClientException {
+      return _loadCachedProfile(user);
+    } on TimeoutException {
+      return _loadCachedProfile(user);
+    }
+  }
+
+  Future<CachedProfile?> _loadCachedProfile(AppUser user) async {
+    if (!_isActiveProfile(user.id) || _currentUser != user) return null;
+    CachedProfile? cached;
+    try {
+      cached = await profileCache?.load(user.id);
+    } on Exception {
+      // Report an unavailable profile if SQLite also fails.
+    }
+    if (!_isActiveProfile(user.id) || _currentUser != user) return null;
+    if (cached == null) throw const AuthException('profileRefreshUnavailable');
+    return cached;
   }
 
   void _resetFailedProfileLoad(String userId) {
@@ -506,8 +566,11 @@ class SupabaseAuthRepository extends AuthRepository {
           .single()
           .timeout(const Duration(seconds: 15));
       final updatedUser = _mapProfile(profile);
-      _currentUser = updatedUser;
-      notifyListeners();
+      if (_isActiveProfile(currentUser.id)) {
+        _currentUser = updatedUser;
+        notifyListeners();
+      }
+      await _saveProfileCache(updatedUser, DateTime.now());
       if (avatarBytes != null &&
           previousAvatarPath != null &&
           previousAvatarPath != avatarPath) {

@@ -20,6 +20,7 @@ class AuthGate extends StatelessWidget {
     required this.rewardsRepository,
     this.reportDraftStore,
     this.reportHistoryStore,
+    this.adminHistoryStore,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class AuthGate extends StatelessWidget {
   final RewardsRepository rewardsRepository;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
+  final ReportHistoryStore? adminHistoryStore;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +61,7 @@ class AuthGate extends StatelessWidget {
         onLogout: authRepository.signOut,
         reportRepository: reportRepository,
         technicianRepository: technicianRepository,
+        historyStore: adminHistoryStore,
       ),
     };
   }

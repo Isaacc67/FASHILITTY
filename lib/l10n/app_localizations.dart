@@ -402,6 +402,7 @@ const _translations = <String, Map<String, String>>{
     'describeProblem': 'Please describe the problem.',
     'submitReport': 'Submit Report',
     'reportHistoryOffline': 'Connection unavailable. Showing the last reports saved on this device.',
+    'adminSavedReports': 'Offline. Showing the latest saved report page. Connect to manage reports.',
     'noCachedReports': 'No report history has been saved on this device yet.',
     'reportHistoryLastRefresh': 'Last refreshed: {date}, {time}',
     'reportDetailsOffline': 'Saved report details. Full activity history and photos require a connection.',
@@ -548,6 +549,11 @@ const _translations = <String, Map<String, String>>{
     'error.loginUnavailable': 'Unable to log in right now. Please try again.',
     'error.emailNotConfirmed': 'Confirm your email before logging in.',
     'profilePhoto': 'Profile photo',
+    'refreshProfile': 'Refresh profile',
+    'profileSavedOnDevice':
+        'Showing saved profile for {name} · Last synced {date}, {time}',
+    'profileRefreshUnavailable':
+        'Could not refresh the profile. Check your connection and try again.',
     'cropProfilePhoto': 'Crop profile photo',
     'profileCropInstructions': 'Drag to reposition. Pinch to zoom.',
     'useCroppedPhoto': 'Use photo',
@@ -959,6 +965,7 @@ const _translations = <String, Map<String, String>>{
     'describeProblem': 'Sila terangkan masalah.',
     'submitReport': 'Hantar Laporan',
     'reportHistoryOffline': 'Tiada sambungan. Memaparkan laporan terakhir yang disimpan pada peranti ini.',
+    'adminSavedReports': 'Tiada sambungan. Memaparkan halaman laporan terakhir yang disimpan. Sambung untuk mengurus laporan.',
     'noCachedReports':
         'Belum ada sejarah laporan yang disimpan pada peranti ini.',
     'reportDetailsOffline': 'Butiran laporan tersimpan. Sejarah aktiviti penuh dan foto memerlukan sambungan.',
@@ -1106,6 +1113,11 @@ const _translations = <String, Map<String, String>>{
     'error.loginUnavailable': 'Tidak dapat log masuk sekarang. Sila cuba lagi.',
     'error.emailNotConfirmed': 'Sahkan e-mel anda sebelum log masuk.',
     'profilePhoto': 'Foto profil',
+    'refreshProfile': 'Muat semula profil',
+    'profileSavedOnDevice':
+        'Profil tersimpan untuk {name} · Disegerakkan pada {date}, {time}',
+    'profileRefreshUnavailable':
+        'Profil gagal dimuat semula. Semak sambungan dan cuba lagi.',
     'cropProfilePhoto': 'Pangkas foto profil',
     'profileCropInstructions': 'Seret untuk mengalih. Cubit untuk zum.',
     'useCroppedPhoto': 'Guna foto',
@@ -1495,6 +1507,7 @@ const _translations = <String, Map<String, String>>{
     'describeProblem': '请描述问题。',
     'submitReport': '提交报告',
     'reportHistoryOffline': '无法连接。正在显示此设备上最近保存的报告。',
+    'adminSavedReports': '当前离线。正在显示最近保存的一页报告。联网后可管理报告。',
     'noCachedReports': '此设备尚未保存报告记录。',
     'reportDetailsOffline': '已保存的报告详情。完整活动记录和照片需要联网。',
     'reportCommentsOffline': '联网后可查看或发表评论。',
@@ -1626,6 +1639,9 @@ const _translations = <String, Map<String, String>>{
     'error.loginUnavailable': '目前无法登录，请重试。',
     'error.emailNotConfirmed': '请先确认您的电子邮件再登录。',
     'profilePhoto': '个人资料照片',
+    'refreshProfile': '刷新个人资料',
+    'profileSavedOnDevice': '正在显示 {name} 的本地资料 · 上次同步 {date}，{time}',
+    'profileRefreshUnavailable': '无法刷新个人资料。请检查网络连接后重试。',
     'cropProfilePhoto': '裁剪头像',
     'profileCropInstructions': '拖动调整位置，双指捏合缩放。',
     'useCroppedPhoto': '使用照片',

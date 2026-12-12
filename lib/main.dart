@@ -7,6 +7,7 @@ import 'config/app_config.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/auth/auth_gate.dart';
 import 'services/auth/auth_repository.dart';
+import 'services/auth/profile_cache.dart';
 import 'services/auth/supabase_auth_repository.dart';
 import 'services/reports/report_draft_store.dart';
 import 'services/reports/report_history_store.dart';
@@ -37,15 +38,17 @@ Future<void> main() async {
     publishableKey: AppConfig.supabasePublishableKey,
   );
   final client = Supabase.instance.client;
-  final authRepository = SupabaseAuthRepository(client);
-  final settingsController = AppSettingsController();
-  await Future.wait([supabaseInitialization, settingsController.load()]);
-
   final supportsSqlite =
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
+  final authRepository = SupabaseAuthRepository(
+    client,
+    profileCache: supportsSqlite ? SqliteProfileCache() : null,
+  );
+  final settingsController = AppSettingsController();
+  await Future.wait([supabaseInitialization, settingsController.load()]);
   runApp(
     FashilittyApp(
       authRepository: authRepository,
@@ -55,6 +58,9 @@ Future<void> main() async {
       settingsController: settingsController,
       reportDraftStore: supportsSqlite ? SqliteReportDraftStore() : null,
       reportHistoryStore: supportsSqlite ? SqliteReportHistoryStore() : null,
+      adminHistoryStore: supportsSqlite
+          ? SqliteReportHistoryStore.admin()
+          : null,
     ),
   );
 }
@@ -68,6 +74,7 @@ class FashilittyApp extends StatelessWidget {
     AppSettingsController? settingsController,
     this.reportDraftStore,
     this.reportHistoryStore,
+    this.adminHistoryStore,
     super.key,
   }) : settingsController = settingsController ?? AppSettingsController();
 
@@ -78,6 +85,7 @@ class FashilittyApp extends StatelessWidget {
   final AppSettingsController settingsController;
   final ReportDraftStore? reportDraftStore;
   final ReportHistoryStore? reportHistoryStore;
+  final ReportHistoryStore? adminHistoryStore;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +119,7 @@ class FashilittyApp extends StatelessWidget {
               technicianRepository: technicianRepository,
               reportDraftStore: reportDraftStore,
               reportHistoryStore: reportHistoryStore,
+              adminHistoryStore: adminHistoryStore,
             ),
           ),
         ),

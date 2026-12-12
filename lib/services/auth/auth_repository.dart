@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_user.dart';
+import 'profile_cache.dart';
 
 abstract class AuthRepository extends ChangeNotifier {
   AppUser? get currentUser;
@@ -46,6 +47,8 @@ abstract class AuthRepository extends ChangeNotifier {
   });
 
   Future<Uint8List?> loadProfileImage(String? avatarPath);
+
+  Future<CachedProfile?> refreshProfileDetails() async => null;
 
   Future<void> signOut();
 }

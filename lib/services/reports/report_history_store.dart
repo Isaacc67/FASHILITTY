@@ -21,6 +21,11 @@ abstract interface class ReportHistoryStore {
 }
 
 class SqliteReportHistoryStore implements ReportHistoryStore {
+  SqliteReportHistoryStore() : _admin = false;
+
+  SqliteReportHistoryStore.admin() : _admin = true;
+
+  final bool _admin;
   static const _table = 'report_history';
   static const _refreshTable = 'report_history_refresh';
   static const _createRefreshTable = '''
@@ -31,13 +36,17 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
   ''';
 
   Future<Database> _open() async => openDatabase(
-    path.join(await getDatabasesPath(), 'reporter_history.db'),
-    version: 3,
+    path.join(
+      await getDatabasesPath(),
+      _admin ? 'admin_report_history.db' : 'reporter_history.db',
+    ),
+    version: 4,
     onCreate: (db, _) async {
       await db.execute('''
       CREATE TABLE report_history (
         reporter_id TEXT NOT NULL,
         database_id TEXT NOT NULL,
+        source_reporter_id TEXT,
         report_number TEXT NOT NULL,
         title TEXT NOT NULL,
         location TEXT NOT NULL,
@@ -62,6 +71,11 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
       if (oldVersion < 3) {
         await db.execute(
           'ALTER TABLE report_history ADD COLUMN strike_issued INTEGER NOT NULL DEFAULT 0',
+        );
+      }
+      if (oldVersion < 4) {
+        await db.execute(
+          'ALTER TABLE report_history ADD COLUMN source_reporter_id TEXT',
         );
       }
     },
@@ -107,7 +121,8 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
       batch.delete(_table, where: 'reporter_id = ?', whereArgs: [reporterId]);
     }
     for (final report in reports) {
-      if (report.reporterId == reporterId && report.databaseId != null) {
+      if ((_admin || report.reporterId == reporterId) &&
+          report.databaseId != null) {
         batch.insert(
           _table,
           _toRow(reporterId, report),
@@ -125,7 +140,10 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
 
   @override
   Future<void> save(String reporterId, MaintenanceReport report) async {
-    if (report.reporterId != reporterId || report.databaseId == null) return;
+    if ((!_admin && report.reporterId != reporterId) ||
+        report.databaseId == null) {
+      return;
+    }
     final db = await _open();
     await db.insert(
       _table,
@@ -137,6 +155,7 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
   Map<String, Object?> _toRow(String reporterId, MaintenanceReport report) => {
     'reporter_id': reporterId,
     'database_id': report.databaseId,
+    'source_reporter_id': report.reporterId,
     'report_number': report.id,
     'title': report.title,
     'location': report.location,
@@ -158,7 +177,8 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
     return MaintenanceReport(
       id: row['report_number'] as String,
       databaseId: row['database_id'] as String,
-      reporterId: row['reporter_id'] as String,
+      reporterId:
+          (_admin ? row['source_reporter_id'] : row['reporter_id']) as String?,
       title: row['title'] as String,
       location: row['location'] as String,
       category: row['category'] as String,

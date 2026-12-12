@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/reward_models.dart';
+import '../services/auth/auth_repository.dart';
+import '../services/auth/profile_cache.dart';
 import '../services/reports/report_repository.dart';
 import '../services/rewards/rewards_repository.dart';
 import '../widgets/auth/auth_scope.dart';
@@ -232,10 +234,92 @@ class ProfileScreen extends StatelessWidget {
             label: strings.logout,
             onTap: () => _confirmLogout(context),
           ),
+          _ProfileDetails(user: user),
         ],
       ),
     );
     return embedded ? content : Scaffold(body: content);
+  }
+}
+
+class _ProfileDetails extends StatefulWidget {
+  const _ProfileDetails({required this.user});
+
+  final AppUser user;
+
+  @override
+  State<_ProfileDetails> createState() => _ProfileDetailsState();
+}
+
+class _ProfileDetailsState extends State<_ProfileDetails> {
+  CachedProfile? _cached;
+  bool _refreshing = false;
+  bool _refreshFailed = false;
+
+  @override
+  void didUpdateWidget(covariant _ProfileDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.id != widget.user.id ||
+        oldWidget.user.fullName != widget.user.fullName ||
+        oldWidget.user.institutionalId != widget.user.institutionalId) {
+      _cached = null;
+      _refreshFailed = false;
+    }
+  }
+
+  Future<void> _refresh() async {
+    final userId = widget.user.id;
+    setState(() {
+      _refreshing = true;
+      _refreshFailed = false;
+    });
+    try {
+      final cached = await AuthScope.read(context).refreshProfileDetails();
+      if (mounted && widget.user.id == userId) {
+        setState(() => _cached = cached);
+      }
+    } on AuthException {
+      if (mounted && widget.user.id == userId) {
+        setState(() => _refreshFailed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final cached = _cached;
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        Text(
+          '${strings.t('institutionalId')} · ${cached?.institutionalId ?? widget.user.institutionalId}',
+          textAlign: TextAlign.center,
+        ),
+        if (cached != null)
+          Text(
+            strings.t('profileSavedOnDevice', {
+              'name': cached.fullName,
+              'date': MaterialLocalizations.of(context)
+                  .formatShortDate(cached.syncedAt),
+              'time': MaterialLocalizations.of(context)
+                  .formatTimeOfDay(TimeOfDay.fromDateTime(cached.syncedAt)),
+            }),
+            textAlign: TextAlign.center,
+          ),
+        if (_refreshFailed)
+          Text(
+            strings.t('profileRefreshUnavailable'),
+            textAlign: TextAlign.center,
+          ),
+        TextButton(
+          onPressed: _refreshing ? null : _refresh,
+          child: Text(strings.t('refreshProfile')),
+        ),
+      ],
+    );
   }
 }
 

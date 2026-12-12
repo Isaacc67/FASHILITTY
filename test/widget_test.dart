@@ -25,6 +25,67 @@ import 'support/in_memory_rewards_repository.dart';
 import 'support/sample_data.dart';
 
 void main() {
+  testWidgets('admin filters the saved report page after losing connection', (
+    tester,
+  ) async {
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: 'ADM001', password: 'test-password');
+    final repository = _ReconnectableReportRepository([
+      MaintenanceReport(
+        id: 'TC-4100',
+        databaseId: 'saved-admin-report',
+        title: 'Loose handrail',
+        location: 'Library',
+        category: 'General',
+        description: 'Needs repair',
+      ),
+      MaintenanceReport(
+        id: 'TC-4101',
+        databaseId: 'other-admin-report',
+        title: 'Broken window',
+        location: 'Cafeteria',
+        category: 'General',
+        description: 'Needs repair',
+      ),
+    ])..online = true;
+    final history = _TestReportHistoryStore();
+    await tester.pumpWidget(
+      _testApp(
+        authRepository: auth,
+        reportRepository: repository,
+        adminHistoryStore: history,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((await history.load(auth.currentUser!.id)).reports, hasLength(2));
+
+    repository.online = false;
+    final search = find.byKey(const Key('admin-report-search'));
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(search, 230, scrollable: scrollable);
+    await tester.enterText(search, 'handrail');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final offlineMessage = find.textContaining('latest saved report page');
+    await tester.scrollUntilVisible(
+      offlineMessage,
+      220,
+      scrollable: scrollable,
+    );
+    expect(offlineMessage, findsOneWidget);
+    final report = find.byKey(const Key('admin-report-card-TC-4100'));
+    await tester.scrollUntilVisible(report, 220, scrollable: scrollable);
+    expect(find.byKey(const Key('admin-report-card-TC-4101')), findsNothing);
+    expect(
+      tester
+          .widget<InkWell>(
+            find.descendant(of: report, matching: find.byType(InkWell)).first,
+          )
+          .onTap,
+      isNull,
+    );
+  });
+
   for (final isAdmin in [false, true]) {
     testWidgets(
       '${isAdmin ? 'admin' : 'reporter'} paginates and searches older reports',
@@ -1796,6 +1857,7 @@ FashilittyApp _testApp({
   RewardsRepository? rewardsRepository,
   ReportDraftStore? reportDraftStore,
   ReportHistoryStore? reportHistoryStore,
+  ReportHistoryStore? adminHistoryStore,
 }) {
   return FashilittyApp(
     authRepository: authRepository ?? _TestAuthRepository(),
@@ -1806,6 +1868,7 @@ FashilittyApp _testApp({
     settingsController: settingsController,
     reportDraftStore: reportDraftStore,
     reportHistoryStore: reportHistoryStore,
+    adminHistoryStore: adminHistoryStore,
   );
 }
 
@@ -1920,6 +1983,16 @@ class _ReconnectableReportRepository extends InMemoryReportRepository {
   _ReconnectableReportRepository(super.reports);
 
   bool online = false;
+
+  @override
+  Future<ReportPage> fetchReportPage(
+    AppUser user,
+    ReportQuery query, {
+    int? before,
+  }) async {
+    if (!online) throw const ReportConnectionException();
+    return super.fetchReportPage(user, query, before: before);
+  }
 
   @override
   Future<List<MaintenanceReport>> fetchReports(AppUser user) async {
