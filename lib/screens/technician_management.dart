@@ -1145,6 +1145,9 @@ class _AssignmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
+    final dueAt = report.dueAt;
+    final isOverdue =
+        report.isOpen && dueAt != null && dueAt.isBefore(DateTime.now());
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
@@ -1179,6 +1182,19 @@ class _AssignmentTile extends StatelessWidget {
                   '${report.id} · ${report.location}',
                   style: TextStyle(color: colors.onSurfaceVariant),
                 ),
+                if (report.isOpen && dueAt != null)
+                  Text(
+                    '${strings.t('dueDate')} · '
+                        '${MaterialLocalizations.of(context).formatShortDate(dueAt)}',
+                    style: TextStyle(
+                      color: isOverdue ? colors.error : colors.onSurfaceVariant,
+                    ),
+                  ),
+                if (isOverdue)
+                  Text(
+                    strings.dataLabel('Overdue'),
+                    style: TextStyle(color: colors.error),
+                  ),
               ],
             ),
           ),

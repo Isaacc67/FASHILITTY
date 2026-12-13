@@ -680,7 +680,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 onChanged: _searchChanged,
                 decoration: InputDecoration(
                   hintText: strings.t('search'),
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: _search.isEmpty
+                      ? const Icon(Icons.search_rounded)
+                      : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _searchController.clear();
+                      _searchChanged('');
+                    },
+                  ),
                   suffixIcon: IconButton(
                     key: const Key('admin-report-filter'),
                     onPressed: _showFilters,
