@@ -124,6 +124,9 @@ class _TechnicianManagementScreenState
       );
       if (!mounted) return;
       setState(() => widget.technicians.add(technician));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).t('changesSaved'))),
+      );
     } on TechnicianRepositoryException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -651,7 +654,11 @@ class _TechnicianDetailScreenState extends State<TechnicianDetailScreen> {
       ..specialty = result.specialty;
     try {
       await widget.technicianRepository.updateTechnician(widget.technician);
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).t('changesSaved'))),
+      );
     } on TechnicianRepositoryException catch (error) {
       widget.technician
         ..name = previousName
@@ -704,7 +711,11 @@ class _TechnicianDetailScreenState extends State<TechnicianDetailScreen> {
       ..isAvailable = activating;
     try {
       await widget.technicianRepository.updateTechnician(widget.technician);
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).t('changesSaved'))),
+      );
     } on TechnicianRepositoryException catch (error) {
       widget.technician
         ..isActive = previousActive
