@@ -12,6 +12,7 @@ import 'profile_cache.dart';
 
 class SupabaseAuthRepository extends AuthRepository {
   SupabaseAuthRepository(this._client, {this.profileCache}) {
+    // Supabase emits initialSession after checking storage, even when signed out.
     _authSubscription = _client.auth.onAuthStateChange.listen(
       _handleAuthStateChange,
       onError: (Object error, StackTrace _) {
@@ -35,7 +36,6 @@ class SupabaseAuthRepository extends AuthRepository {
         notifyListeners();
       },
     );
-    unawaited(_restoreSession());
   }
 
   final supabase.SupabaseClient _client;
@@ -127,16 +127,6 @@ class SupabaseAuthRepository extends AuthRepository {
 
   @override
   bool get isPasswordRecovery => _isPasswordRecovery;
-
-  Future<void> _restoreSession() async {
-    final session = _client.auth.currentSession;
-    if (session == null) {
-      _isLoading = false;
-      notifyListeners();
-      return;
-    }
-    await _loadSessionProfile(session.user);
-  }
 
   Future<void> _handleAuthStateChange(supabase.AuthState state) async {
     final session = state.session;
