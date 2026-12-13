@@ -4,7 +4,6 @@ import '../l10n/app_localizations.dart';
 import '../models/app_user.dart';
 import '../models/reward_models.dart';
 import '../services/auth/auth_repository.dart';
-import '../services/auth/profile_cache.dart';
 import '../services/reports/report_repository.dart';
 import '../services/rewards/rewards_repository.dart';
 import '../widgets/auth/auth_scope.dart';
@@ -106,6 +105,29 @@ class ProfileScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _refreshProfile(BuildContext context, AppUser user) async {
+    final auth = AuthScope.read(context);
+    String? message;
+    try {
+      final cached = await auth.refreshProfileDetails();
+      if (!context.mounted || cached == null) return;
+      final localizations = MaterialLocalizations.of(context);
+      message = AppLocalizations.of(context).t('profileSavedOnDevice', {
+        'name': cached.fullName,
+        'date': localizations.formatShortDate(cached.syncedAt),
+        'time': localizations.formatTimeOfDay(
+          TimeOfDay.fromDateTime(cached.syncedAt),
+        ),
+      });
+    } on AuthException {
+      if (!context.mounted) return;
+      message = AppLocalizations.of(context).t('profileRefreshUnavailable');
+    }
+    if (auth.currentUser?.id != user.id) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = AuthScope.watch(context).currentUser ?? this.user;
@@ -113,213 +135,137 @@ class ProfileScreen extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final content = SafeArea(
       bottom: !embedded,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          embedded ? FloatingBottomBarFrame.bodyBottomPadding(context) : 32,
-        ),
-        children: [
-          if (!embedded)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                key: const Key('profile-back-button'),
-                onPressed: () => Navigator.pop(context),
-                tooltip: strings.back,
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                color: colors.onSurface,
-                padding: const EdgeInsets.all(12),
-                style: IconButton.styleFrom(
-                  side: BorderSide(color: colors.outline, width: 1.2),
-                ),
-              ),
-            ),
-          SizedBox(height: embedded ? 20 : 12),
-          if (user.role == UserRole.reporter && rewardsRepository != null)
-            _ReporterRewardsHeader(
-              user: user,
-              accountLabel: _accountLabel(strings),
-              rewardsRepository: rewardsRepository!,
-              onOpenRewards: onOpenRewards,
-            )
-          else ...[
-            Center(
-              child: ProfileAvatar(
-                fullName: user.fullName,
-                avatarPath: user.avatarPath,
-                radius: 35,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              user.fullName,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.onSurface,
-                fontSize: 27,
-                height: 1.12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              _accountLabel(strings),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.primary,
-                fontSize: 16,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ],
-          const SizedBox(height: 42),
-          ProfileMenuTile(
-            icon: Icons.edit_note_rounded,
-            label: strings.editProfile,
-            onTap: () => _openEditProfile(context, user),
+      child: RefreshIndicator(
+        onRefresh: () => _refreshProfile(context, user),
+        child: ListView(
+          key: const Key('profile-scroll-view'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            embedded ? FloatingBottomBarFrame.bodyBottomPadding(context) : 32,
           ),
-          ProfileMenuTile(
-            key: const Key('profile-inbox-menu'),
-            icon: Icons.notifications_none_rounded,
-            label: strings.inbox,
-            badgeCount: unreadCount,
-            onTap:
-                onOpenInbox ??
-                () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => InboxScreen(
-                      user: user,
-                      reportRepository: reportRepository,
-                      onUnreadChanged: onUnreadChanged,
-                    ),
+          children: [
+            if (!embedded)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  key: const Key('profile-back-button'),
+                  onPressed: () => Navigator.pop(context),
+                  tooltip: strings.back,
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                  color: colors.onSurface,
+                  padding: const EdgeInsets.all(12),
+                  style: IconButton.styleFrom(
+                    side: BorderSide(color: colors.outline, width: 1.2),
                   ),
                 ),
-          ),
-          ProfileMenuTile(
-            icon: Icons.light_mode_outlined,
-            label: strings.languageAndAppearance,
-            onTap: () => Navigator.push<void>(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const LanguageAppearanceScreen(),
               ),
-            ),
-          ),
-          ProfileMenuTile(
-            icon: Icons.lock_outline_rounded,
-            label: strings.changePassword,
-            onTap: () => _openChangePassword(context),
-          ),
-          if (user.role == UserRole.reporter)
+            SizedBox(height: embedded ? 20 : 12),
+            if (user.role == UserRole.reporter && rewardsRepository != null)
+              _ReporterRewardsHeader(
+                user: user,
+                accountLabel: _accountLabel(strings),
+                rewardsRepository: rewardsRepository!,
+                onOpenRewards: onOpenRewards,
+              )
+            else ...[
+              Center(
+                child: ProfileAvatar(
+                  fullName: user.fullName,
+                  avatarPath: user.avatarPath,
+                  radius: 35,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                user.fullName,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: 27,
+                  height: 1.12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                _accountLabel(strings),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.primary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ],
+            const SizedBox(height: 42),
             ProfileMenuTile(
-              key: const Key('reporting-status-menu'),
-              icon: Icons.shield_outlined,
-              label: strings.t('reportingStatus'),
-              onTap: () => openReportingStatus(context, user, reportRepository),
+              icon: Icons.edit_note_rounded,
+              label: strings.editProfile,
+              onTap: () => _openEditProfile(context, user),
             ),
-          if (user.role == UserRole.reporter)
             ProfileMenuTile(
-              icon: Icons.info_outline_rounded,
-              label: strings.about,
+              key: const Key('profile-inbox-menu'),
+              icon: Icons.notifications_none_rounded,
+              label: strings.inbox,
+              badgeCount: unreadCount,
+              onTap:
+                  onOpenInbox ??
+                  () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => InboxScreen(
+                        user: user,
+                        reportRepository: reportRepository,
+                        onUnreadChanged: onUnreadChanged,
+                      ),
+                    ),
+                  ),
+            ),
+            ProfileMenuTile(
+              icon: Icons.light_mode_outlined,
+              label: strings.languageAndAppearance,
               onTap: () => Navigator.push<void>(
                 context,
-                MaterialPageRoute(builder: (context) => const AboutScreen()),
+                MaterialPageRoute(
+                  builder: (context) => const LanguageAppearanceScreen(),
+                ),
               ),
             ),
-          ProfileMenuTile(
-            icon: Icons.logout_rounded,
-            label: strings.logout,
-            onTap: () => _confirmLogout(context),
-          ),
-          _ProfileDetails(user: user),
-        ],
+            ProfileMenuTile(
+              icon: Icons.lock_outline_rounded,
+              label: strings.changePassword,
+              onTap: () => _openChangePassword(context),
+            ),
+            if (user.role == UserRole.reporter)
+              ProfileMenuTile(
+                key: const Key('reporting-status-menu'),
+                icon: Icons.shield_outlined,
+                label: strings.t('reportingStatus'),
+                onTap: () =>
+                    openReportingStatus(context, user, reportRepository),
+              ),
+            if (user.role == UserRole.reporter)
+              ProfileMenuTile(
+                icon: Icons.info_outline_rounded,
+                label: strings.about,
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AboutScreen()),
+                ),
+              ),
+            ProfileMenuTile(
+              icon: Icons.logout_rounded,
+              label: strings.logout,
+              onTap: () => _confirmLogout(context),
+            ),
+          ],
+        ),
       ),
     );
     return embedded ? content : Scaffold(body: content);
-  }
-}
-
-class _ProfileDetails extends StatefulWidget {
-  const _ProfileDetails({required this.user});
-
-  final AppUser user;
-
-  @override
-  State<_ProfileDetails> createState() => _ProfileDetailsState();
-}
-
-class _ProfileDetailsState extends State<_ProfileDetails> {
-  CachedProfile? _cached;
-  bool _refreshing = false;
-  bool _refreshFailed = false;
-
-  @override
-  void didUpdateWidget(covariant _ProfileDetails oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.user.id != widget.user.id ||
-        oldWidget.user.fullName != widget.user.fullName ||
-        oldWidget.user.institutionalId != widget.user.institutionalId) {
-      _cached = null;
-      _refreshFailed = false;
-    }
-  }
-
-  Future<void> _refresh() async {
-    final userId = widget.user.id;
-    setState(() {
-      _refreshing = true;
-      _refreshFailed = false;
-    });
-    try {
-      final cached = await AuthScope.read(context).refreshProfileDetails();
-      if (mounted && widget.user.id == userId) {
-        setState(() => _cached = cached);
-      }
-    } on AuthException {
-      if (mounted && widget.user.id == userId) {
-        setState(() => _refreshFailed = true);
-      }
-    } finally {
-      if (mounted) setState(() => _refreshing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppLocalizations.of(context);
-    final cached = _cached;
-    return Column(
-      children: [
-        const SizedBox(height: 12),
-        Text(
-          '${strings.t('institutionalId')} · ${cached?.institutionalId ?? widget.user.institutionalId}',
-          textAlign: TextAlign.center,
-        ),
-        if (cached != null)
-          Text(
-            strings.t('profileSavedOnDevice', {
-              'name': cached.fullName,
-              'date': MaterialLocalizations.of(context)
-                  .formatShortDate(cached.syncedAt),
-              'time': MaterialLocalizations.of(context)
-                  .formatTimeOfDay(TimeOfDay.fromDateTime(cached.syncedAt)),
-            }),
-            textAlign: TextAlign.center,
-          ),
-        if (_refreshFailed)
-          Text(
-            strings.t('profileRefreshUnavailable'),
-            textAlign: TextAlign.center,
-          ),
-        TextButton(
-          onPressed: _refreshing ? null : _refresh,
-          child: Text(strings.t('refreshProfile')),
-        ),
-      ],
-    );
   }
 }
 

@@ -29,6 +29,8 @@ class ReportLocationField extends StatelessWidget {
     super.key,
   });
 
+  static const otherLocation = 'Other location';
+
   final String? value;
   final ValueChanged<String> onChanged;
 
@@ -137,6 +139,20 @@ class _LocationPickerState extends State<_LocationPicker> {
       }
     }
 
+    if (items.isEmpty && _query.trim().isNotEmpty) {
+      items.add(ListTile(title: Text(strings.t('noMatchingLocations'))));
+    }
+    const other = ReportLocationField.otherLocation;
+    final otherSelected = widget.selected == other;
+    items.add(
+      ListTile(
+        title: Text(_locationLabel(strings, other)),
+        selected: otherSelected,
+        trailing: otherSelected ? const Icon(Icons.check_rounded) : null,
+        onTap: () => Navigator.of(context).pop(other),
+      ),
+    );
+
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -178,15 +194,13 @@ class _LocationPickerState extends State<_LocationPicker> {
                 ),
               ),
               Expanded(
-                child: items.isEmpty
-                    ? Center(child: Text(strings.t('noMatchingLocations')))
-                    : ListView.builder(
-                        key: ValueKey(_query),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: items.length,
-                        itemBuilder: (_, index) => items[index],
-                      ),
+                child: ListView.builder(
+                  key: ValueKey(_query),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: items.length,
+                  itemBuilder: (_, index) => items[index],
+                ),
               ),
             ],
           ),

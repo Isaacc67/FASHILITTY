@@ -14,7 +14,13 @@ where u.raw_app_meta_data ->> 'fashilitty_qa' = 'submission-v1'
     'fashilitty.qa.admin@example.com', 'fashilitty.qa.fresh@example.com',
     'fashilitty.qa.active@example.com', 'fashilitty.qa.collector@example.com',
     'fashilitty.qa.suspended@example.com', 'fashilitty.qa.appeals@example.com', 'creamy@example.com'
-  );
+  )
+union
+select 'collector', p.id, u.email
+from auth.users u join public.profiles p on p.id = u.id
+where (select collector_only from qa_seed_options)
+  and u.email = 'creamy@example.com'
+  and p.institutional_id = '9900004' and p.role = 'reporter';
 
 create temporary table qa_report_cases (
   case_id text primary key,
@@ -102,6 +108,9 @@ declare
   deadline timestamptz;
   oldest_notification bigint;
   collector_only boolean := (select o.collector_only from qa_seed_options o);
+  collector_id uuid;
+  collector_points integer;
+  monthly_points integer;
 begin
   if (select count(*) from qa_accounts where handle = 'collector') <> 1 then
     raise exception 'Create the replacement collector account before running this script.';
@@ -110,14 +119,21 @@ begin
     raise exception 'Create the six marked QA accounts before running this script.';
   end if;
 
+  select id into strict collector_id from qa_accounts where handle = 'collector';
+  perform pg_advisory_xact_lock(hashtextextended(collector_id::text, 19));
+
   if exists (select 1 from public.reports r join qa_accounts a on a.id = r.reporter_id
              where a.handle = 'collector' or (not collector_only and a.handle in ('active', 'suspended', 'appeals'))) then
-    raise exception 'Seed reports already exist. Run clear-reports.sql in QA-only mode before reseeding.';
+    raise exception 'Seed reports already exist. Check the existing reports before reseeding.';
   end if;
 
   if collector_only then
-    if not exists (select 1 from qa_accounts where handle = 'collector' and email = 'creamy@example.com') then
-      raise exception 'Create creamy@example.com using the account helper before restoring the collector.';
+    if not exists (
+      select 1 from qa_accounts a join public.profiles p on p.id = a.id
+      where a.id = collector_id and a.email = 'creamy@example.com'
+        and p.institutional_id = '9900004' and p.role = 'reporter'
+    ) then
+      raise exception 'The restore requires reporter 9900004 with email creamy@example.com.';
     end if;
     delete from qa_report_cases where reporter <> 'collector';
     select p.id into admin_id
@@ -129,6 +145,11 @@ begin
     if not exists (select 1 from public.technicians where active and is_available) then
       raise exception 'At least one active, available technician is required to restore resolved reports.';
     end if;
+    -- Reconcile any previous manual balance so the report triggers earn the
+    -- points from the ledger without adding them to a manual 3,000-point grant.
+    update public.reward_profiles r
+    set total_points = (select coalesce(sum(points), 0) from public.point_transactions p where p.user_id = collector_id)
+    where r.user_id = collector_id;
   else
     select id into strict admin_id from qa_accounts where handle = 'admin';
     update public.profiles set role = 'administrator', account_type = 'staff', institutional_id = 'QAADMIN1'
@@ -243,6 +264,15 @@ begin
   perform set_config('request.jwt.claim.sub', reporter_id::text, true);
   perform public.refresh_reward_achievements(reporter_id);
   perform public.equip_reward_frame('hero');
+
+  if collector_only then
+    select coalesce(sum(points), 0),
+      coalesce(sum(points) filter (where created_at >= date_trunc('month', now())), 0)
+    into collector_points, monthly_points
+    from public.point_transactions where user_id = collector_id;
+    raise notice 'Reporter 9900004 has % lifetime and % monthly points from report transactions.',
+      collector_points, monthly_points;
+  end if;
 
   for reporter_id in select id from qa_accounts where not collector_only or handle = 'collector' loop
     perform set_config('request.jwt.claim.sub', reporter_id::text, true);

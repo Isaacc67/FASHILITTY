@@ -168,28 +168,85 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     }
     FocusScope.of(context).unfocus();
     final strings = AppLocalizations.of(context);
+    final canSaveDraft = widget.draftStore != null && !_currentDraft.isEmpty;
     _isConfirmingExit = true;
-    final choice = await showDialog<_LeaveReportChoice>(
+    final choice = await showModalBottomSheet<_LeaveReportChoice>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(strings.t('unsavedReportChanges')),
-        content: Text(strings.t('unsavedReportHelp')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(strings.t('keepEditingReport')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, _LeaveReportChoice.discard),
-            child: Text(strings.t('discardReportChanges')),
-          ),
-          if (widget.draftStore != null && !_currentDraft.isEmpty)
-            FilledButton(
-              onPressed: () => Navigator.pop(context, _LeaveReportChoice.save),
-              child: Text(strings.t('saveReportDraftAndLeave')),
-            ),
-        ],
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 440),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        const actionTextStyle = TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        );
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  strings.t('unsavedReportChanges'),
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  strings.t(
+                    canSaveDraft
+                        ? 'saveOrDiscardReportHelp'
+                        : 'unsavedReportHelp',
+                  ),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                if (canSaveDraft) ...[
+                  FilledButton(
+                    onPressed: () =>
+                        Navigator.pop(sheetContext, _LeaveReportChoice.save),
+                    child: Text(
+                      strings.t('saveReportDraftAndLeave'),
+                      style: actionTextStyle,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  child: Text(
+                    strings.t('keepEditingReport'),
+                    style: actionTextStyle,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.pop(sheetContext, _LeaveReportChoice.discard),
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
+                  ),
+                  child: Text(
+                    strings.t('discardReportChanges'),
+                    style: actionTextStyle,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
     _isConfirmingExit = false;
     if (!mounted || choice == null) return;
@@ -272,10 +329,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
+  bool get _isOtherLocation =>
+      _selectedLocation == ReportLocationField.otherLocation;
+
   String _locationWithDetails(String details) {
-    final location = _selectedLocation ?? '';
+    if (_isOtherLocation) return details.trim();
     return [
-      location,
+      _selectedLocation ?? '',
       details.trim(),
     ].where((part) => part.isNotEmpty).join(' — ');
   }
@@ -437,23 +497,44 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      _ReportTextField(
-                        key: const Key('report-location-details'),
-                        controller: _locationDetailsController,
-                        onChanged: (_) => setState(() {}),
-                        hintText: strings.t('locationDetailsExample'),
-                        labelText: strings.t('locationDetailsOptional'),
-                        validator: (value) =>
-                            _locationWithDetails(value ?? '').runes.length > 120
-                            ? strings.t('reportLocationLength')
-                            : null,
-                      ),
-                      const SizedBox(height: 14),
                       ReportLocationField(
                         key: const Key('report-location'),
                         value: _selectedLocation,
                         onChanged: (value) =>
                             setState(() => _selectedLocation = value),
+                      ),
+                      const SizedBox(height: 14),
+                      _ReportTextField(
+                        key: const Key('report-location-details'),
+                        controller: _locationDetailsController,
+                        onChanged: (_) => setState(() {}),
+                        hintText: strings.t(
+                          _isOtherLocation
+                              ? 'otherLocationExample'
+                              : 'locationDetailsExample',
+                        ),
+                        labelText: strings.t(
+                          _isOtherLocation
+                              ? 'locationDetailsRequired'
+                              : 'locationDetailsOptional',
+                        ),
+                        validator: (value) {
+                          if (_isOtherLocation) {
+                            return _validateText(
+                              value,
+                              strings,
+                              min: 2,
+                              max: 120,
+                              requiredMessage: 'enterOtherLocation',
+                            );
+                          }
+                          return _locationWithDetails(value ?? '')
+                                      .runes
+                                      .length >
+                                  120
+                              ? strings.t('reportLocationLength')
+                              : null;
+                        },
                       ),
                       const SizedBox(height: 14),
                       _ReportDropdown(

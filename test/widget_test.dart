@@ -12,6 +12,7 @@ import 'package:tarcare/models/reporting_status.dart';
 import 'package:tarcare/models/reward_models.dart';
 import 'package:tarcare/models/technician.dart';
 import 'package:tarcare/services/auth/auth_repository.dart';
+import 'package:tarcare/services/auth/profile_cache.dart';
 import 'package:tarcare/services/reports/report_draft_store.dart';
 import 'package:tarcare/services/reports/report_history_store.dart';
 import 'package:tarcare/services/reports/report_repository.dart';
@@ -475,7 +476,19 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Unsaved changes'), findsOneWidget);
-    await tester.tap(find.text('Keep Editing'));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final keep = find.widgetWithText(OutlinedButton, 'Keep Editing');
+    final discard = find.widgetWithText(TextButton, 'Discard Changes');
+    final save = find.widgetWithText(FilledButton, 'Save Draft and Leave');
+    expect(tester.getCenter(keep).dx, tester.getCenter(discard).dx);
+    expect(
+      tester.getBottomLeft(keep).dy,
+      lessThan(tester.getTopLeft(discard).dy),
+    );
+    expect(tester.getBottomLeft(save).dy, lessThan(tester.getTopLeft(keep).dy));
+    expect(tester.getTopLeft(save).dx, tester.getTopLeft(keep).dx);
+    expect(tester.getTopRight(save).dx, tester.getTopRight(discard).dx);
+    await tester.tap(keep);
     await tester.pumpAndSettle();
     expect(find.text('Leaking classroom tap'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -508,6 +521,63 @@ void main() {
       find.text('Block H · Room H206 — Beside the rear entrance'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('an unlisted report location requires an exact spot', (
+    tester,
+  ) async {
+    await _login(tester, id: '2414248', password: 'test-password');
+    await tester.tap(find.text('New Report'));
+    await tester.pumpAndSettle();
+
+    final location = find.byKey(const Key('report-location'));
+    final details = find.byKey(const Key('report-location-details'));
+    expect(
+      tester.getTopLeft(location).dy,
+      lessThan(tester.getTopLeft(details).dy),
+    );
+    await tester.enterText(
+      find.byKey(const Key('report-title')),
+      'Loose handrail',
+    );
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('report-location-search')),
+      'walkway',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No matching locations'), findsOneWidget);
+    await tester.tap(find.text('Other location'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exact spot (required)'), findsOneWidget);
+
+    final category = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(category);
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Equipment').last);
+    await tester.pumpAndSettle();
+    final description = find.byKey(const Key('report-description'));
+    await tester.ensureVisible(description);
+    await tester.enterText(description, 'The handrail moves when held.');
+    await tester.enterText(details, '   ');
+    final submit = find.widgetWithText(ElevatedButton, 'Submit Report');
+    await _dragUntilFound(tester, submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter the exact spot for this location.'),
+      findsOneWidget,
+    );
+
+    const spot = 'Walkway between Block M and the library';
+    await tester.enterText(details, spot);
+    await _dragUntilFound(tester, submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Loose handrail'), findsOneWidget);
+    expect(find.text(spot), findsOneWidget);
   });
 
   testWidgets('reporter opens saved report history and retries online', (
@@ -881,6 +951,25 @@ void main() {
             .dy,
       ),
     );
+  });
+
+  testWidgets('profile refreshes when pulled down', (tester) async {
+    final auth = _TestAuthRepository();
+    await auth.signIn(institutionalId: 'ADM001', password: 'test-password');
+    await tester.pumpWidget(_testApp(authRepository: auth));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('admin-bottom-nav-profile')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Refresh profile'), findsNothing);
+    expect(find.textContaining('Institutional ID'), findsNothing);
+    final profile = find.byKey(const Key('profile-scroll-view'));
+    await tester.dragFrom(
+      tester.getTopLeft(profile) + const Offset(100, 80),
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
+    expect(auth.profileRefreshCount, 1);
   });
 
   testWidgets('offline Rewards refresh shows Retry and keeps points visible', (
@@ -2059,12 +2148,19 @@ class _TestAuthRepository extends AuthRepository {
   bool _needsGoogleProfile = false;
   String? passwordResetEmail;
   Uint8List? profileImageBytes;
+  int profileRefreshCount = 0;
   String _password = 'test-password';
 
   String get activePassword => _password;
 
   @override
   AppUser? get currentUser => _currentUser;
+
+  @override
+  Future<CachedProfile?> refreshProfileDetails() async {
+    profileRefreshCount++;
+    return null;
+  }
 
   @override
   bool get isLoading => false;
