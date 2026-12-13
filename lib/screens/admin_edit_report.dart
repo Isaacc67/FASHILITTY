@@ -52,6 +52,15 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
   late final TextEditingController _locationController;
   DateTime? _dueAt;
 
+  final _classificationFormKey = GlobalKey<FormState>();
+
+  String? _validateClassification(String? value) {
+  if ((value ?? '').trim().length < 2) {
+  return 'Enter at least 2 characters.';
+  }
+  return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -71,15 +80,7 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
   }
 
   void _save() {
-    if (_categoryController.text.trim().length < 2 ||
-        _locationController.text.trim().length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context).t('classificationRequired'),
-          ),
-        ),
-      );
+    if (!_classificationFormKey.currentState!.validate()) {
       return;
     }
     if ((_status == 'In Progress' || _status == 'Resolved') &&
@@ -140,9 +141,11 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
             Align(
               alignment: Alignment.centerLeft,
               child: IconButton(
@@ -225,16 +228,26 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
               subtitle: strings.t('classificationHelp'),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('edit-report-category'),
-              controller: _categoryController,
-              decoration: InputDecoration(labelText: strings.t('category')),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('edit-report-location'),
-              controller: _locationController,
-              decoration: InputDecoration(labelText: strings.t('location')),
+            Form(
+              key: _classificationFormKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              child: Column(
+                children: [
+                  TextFormField(
+                    key: const Key('edit-report-category'),
+                    controller: _categoryController,
+                    decoration: InputDecoration(labelText: strings.t('category')),
+                    validator: _validateClassification,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    key: const Key('edit-report-location'),
+                    controller: _locationController,
+                    decoration: InputDecoration(labelText: strings.t('location')),
+                    validator: _validateClassification,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 28),
             _SectionTitle(
@@ -307,6 +320,7 @@ class _AdminEditReportScreenState extends State<AdminEditReportScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 }
