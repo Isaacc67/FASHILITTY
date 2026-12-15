@@ -1033,6 +1033,11 @@ void main() {
     await _dragUntilFound(tester, find.byKey(const Key('monthly-leaderboard')));
     expect(find.byKey(const Key('leaderboard-avatar-1')), findsOneWidget);
     expect(find.byKey(const Key('leaderboard-avatar-3')), findsOneWidget);
+    for (var rank = 1; rank <= 10; rank++) {
+      expect(find.byKey(Key('leaderboard-entry-$rank')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('leaderboard-entry-11')), findsNothing);
+    expect(find.text('Empty slot'), findsNWidgets(7));
 
     await _dragUntilFound(tester, find.byKey(const Key('reward-frames-link')));
     await tester.tap(find.byKey(const Key('reward-frames-link')));

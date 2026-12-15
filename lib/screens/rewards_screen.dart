@@ -155,6 +155,11 @@ class _RewardsScreenState extends State<RewardsScreen> {
     final unlockedFrames = dashboard.frames
         .where((item) => item.isUnlocked)
         .length;
+    const leaderboardSize = 10;
+    final topEntries = dashboard.leaderboard
+        .where((entry) => entry.rank <= leaderboardSize)
+        .take(leaderboardSize)
+        .toList();
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -197,23 +202,33 @@ class _RewardsScreenState extends State<RewardsScreen> {
             subtitle: strings.t('leaderboardPrivacyHelp'),
           ),
           const SizedBox(height: 12),
-          if (dashboard.leaderboard.isEmpty)
-            _EmptyRewardCard(message: strings.t('leaderboardEmpty'))
-          else
-            Container(
-              key: const Key('monthly-leaderboard'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (final entry in dashboard.leaderboard)
-                    _LeaderboardTile(entry: entry, currentUser: widget.user),
-                ],
-              ),
+          Container(
+            key: const Key('monthly-leaderboard'),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(22),
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var index = 0; index < leaderboardSize; index++)
+                  _LeaderboardTile(
+                    rank: index + 1,
+                    entry: index < topEntries.length ? topEntries[index] : null,
+                    currentUser: widget.user,
+                  ),
+              ],
+            ),
+          ),
+          for (final entry in dashboard.leaderboard)
+            if (entry.isCurrentUser && entry.rank > leaderboardSize) ...[
+              const SizedBox(height: 8),
+              _LeaderboardTile(
+                rank: entry.rank,
+                entry: entry,
+                currentUser: widget.user,
+              ),
+            ],
           const SizedBox(height: 28),
           _RewardDestinationCard(
             key: const Key('reward-frames-link'),
@@ -338,22 +353,29 @@ class _PointsHero extends StatelessWidget {
 }
 
 class _LeaderboardTile extends StatelessWidget {
-  const _LeaderboardTile({required this.entry, required this.currentUser});
+  const _LeaderboardTile({
+    required this.rank,
+    required this.entry,
+    required this.currentUser,
+  });
 
-  final LeaderboardEntry entry;
+  final int rank;
+  final LeaderboardEntry? entry;
   final AppUser currentUser;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
-    final name = entry.isCurrentUser ? currentUser.fullName : entry.displayName;
-    final avatarPath = entry.isCurrentUser
+    final entry = this.entry;
+    final isCurrentUser = entry?.isCurrentUser ?? false;
+    final name = isCurrentUser ? currentUser.fullName : entry?.displayName;
+    final avatarPath = isCurrentUser
         ? currentUser.avatarPath
-        : entry.avatarPath;
+        : entry?.avatarPath;
     return Container(
-      key: Key('leaderboard-entry-${entry.rank}'),
-      color: entry.isCurrentUser
+      key: Key('leaderboard-entry-$rank'),
+      color: isCurrentUser
           ? colors.primaryContainer.withValues(alpha: 0.65)
           : Colors.transparent,
       child: ListTile(
@@ -364,13 +386,24 @@ class _LeaderboardTile extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              ProfileFrameAvatar(
-                key: Key('leaderboard-avatar-${entry.rank}'),
-                fullName: name,
-                avatarPath: avatarPath,
-                frameId: entry.frameId,
-                radius: 17,
-              ),
+              if (entry == null)
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: colors.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.person_outline_rounded,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                )
+              else
+                ProfileFrameAvatar(
+                  key: Key('leaderboard-avatar-$rank'),
+                  fullName: name!,
+                  avatarPath: avatarPath,
+                  frameId: entry.frameId,
+                  radius: 17,
+                ),
               Positioned(
                 left: 0,
                 bottom: 0,
@@ -380,13 +413,13 @@ class _LeaderboardTile extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: entry.rank <= 3
+                    color: entry != null && rank <= 3
                         ? colors.secondary
                         : colors.surfaceContainerHighest,
                     border: Border.all(color: colors.surface, width: 1.5),
                   ),
                   child: Text(
-                    '${entry.rank}',
+                    '$rank',
                     style: TextStyle(
                       color: colors.onSurface,
                       fontSize: 10,
@@ -399,14 +432,23 @@ class _LeaderboardTile extends StatelessWidget {
           ),
         ),
         title: Text(
-          entry.isCurrentUser ? strings.t('you') : entry.displayName,
+          isCurrentUser
+              ? strings.t('you')
+              : entry?.displayName ?? strings.t('leaderboardEmptySlot'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: entry == null
+              ? TextStyle(color: colors.onSurfaceVariant)
+              : const TextStyle(fontWeight: FontWeight.w700),
         ),
         trailing: Text(
-          strings.t('pointsValue', {'count': entry.points}),
-          style: TextStyle(color: colors.primary, fontWeight: FontWeight.w800),
+          entry == null
+              ? '—'
+              : strings.t('pointsValue', {'count': entry.points}),
+          style: TextStyle(
+            color: entry == null ? colors.onSurfaceVariant : colors.primary,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     );
@@ -672,25 +714,6 @@ class _SectionHeader extends StatelessWidget {
         const SizedBox(height: 3),
         Text(subtitle),
       ],
-    );
-  }
-}
-
-class _EmptyRewardCard extends StatelessWidget {
-  const _EmptyRewardCard({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(message, textAlign: TextAlign.center),
     );
   }
 }

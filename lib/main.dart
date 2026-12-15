@@ -30,9 +30,6 @@ Future<void> main() async {
     return;
   }
 
-  // Start listening for auth callbacks before Supabase finishes processing the
-  // initial deep link. Otherwise a password-recovery event can be missed when
-  // the email link launches a fully closed app.
   final supabaseInitialization = Supabase.initialize(
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabasePublishableKey,
