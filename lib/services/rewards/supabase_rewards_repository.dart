@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../models/app_user.dart';
+import '../../models/report_reference.dart';
 import '../../models/reward_models.dart';
 import 'rewards_repository.dart';
 
@@ -114,12 +115,15 @@ PointTransaction _mapTransaction(Map<String, dynamic> row) {
   final metadata = Map<String, dynamic>.from(
     row['metadata'] as Map<String, dynamic>? ?? const {},
   );
+  final reference = metadata['report_number'] as String?;
   return PointTransaction(
     id: '${row['id']}',
     eventType: row['event_type'] as String,
     points: row['points'] as int,
     createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
-    reportNumber: metadata['report_number'] as String?,
+    reportNumber: reference == null
+        ? null
+        : normalizeReportReference(reference),
     metadata: metadata,
   );
 }

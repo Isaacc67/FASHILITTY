@@ -9,6 +9,7 @@ import '../../models/app_notification.dart';
 import '../../models/maintenance_report.dart';
 import '../../models/report_comment.dart';
 import '../../models/report_event.dart';
+import '../../models/report_reference.dart';
 import '../../models/reporting_status.dart';
 import 'report_repository.dart';
 
@@ -346,13 +347,16 @@ class SupabaseReportRepository implements ReportRepository {
             .order('created_at', ascending: false);
         return rows.map((row) {
           final data = row['data'] as Map<String, dynamic>? ?? const {};
+          final reference = data['report_number']?.toString();
           return AppNotification(
             id: '${row['id']}',
             recipientId: row['recipient_id'] as String,
             type: row['notification_type'] as String,
             createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
             reportDatabaseId: row['report_id'] as String?,
-            reportNumber: data['report_number']?.toString(),
+            reportNumber: reference == null
+                ? null
+                : normalizeReportReference(reference),
             reportTitle: data['report_title'] as String?,
             status: data['status'] == null
                 ? null
@@ -466,7 +470,7 @@ class SupabaseReportRepository implements ReportRepository {
 
     return MaintenanceReport(
       databaseId: row['id'] as String,
-      id: 'TC-${row['report_number']}',
+      id: formatReportReference(row['report_number'] as int),
       title: row['title'] as String,
       location: row['location'] as String,
       category: row['category'] as String,

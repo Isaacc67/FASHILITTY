@@ -1,3 +1,5 @@
+import 'report_reference.dart';
+
 class ReportingStatus {
   const ReportingStatus({
     required this.activeCount,
@@ -13,7 +15,9 @@ class ReportingStatus {
         final data = row as Map<String, dynamic>;
         return ReportStrike(
           reportId: data['report_id'] as String,
-          reportNumber: data['report_number'] as String,
+          reportNumber: normalizeReportReference(
+            data['report_number'] as String,
+          ),
           reason: data['reason'] as String,
           expiresAt: DateTime.parse(data['expires_at'] as String),
           appealReason: data['appeal_reason'] as String?,

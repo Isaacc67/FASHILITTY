@@ -2,7 +2,7 @@ import 'package:tarcare/models/maintenance_report.dart';
 
 final List<MaintenanceReport> sampleReports = [
   MaintenanceReport(
-    id: 'TC-1001',
+    id: 'FASH-001001',
     databaseId: 'sample-1001',
     title: 'Air conditioner rosak',
     location: 'H206',
@@ -14,7 +14,7 @@ final List<MaintenanceReport> sampleReports = [
     submittedAt: DateTime(2026, 11, 18),
   ),
   MaintenanceReport(
-    id: 'TC-1002',
+    id: 'FASH-001002',
     databaseId: 'sample-1002',
     title: 'Broken classroom chair',
     location: 'D303E',

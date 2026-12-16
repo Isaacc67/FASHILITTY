@@ -106,11 +106,10 @@ class ReportQuery {
                 ? report.assignedTechnicianId == null
                 : report.assignedTechnicianId == technician)) &&
         (!escalatedOnly || report.isEscalated) &&
-        [
-          report.title,
-          report.id,
-          report.location,
-        ].any((value) => value.toLowerCase().contains(term));
+        (report.title.toLowerCase().contains(term) ||
+            report.location.toLowerCase().contains(term) ||
+            report.id.toLowerCase().contains(term) ||
+            (report.number > 0 && 'tc-${report.number}'.contains(term)));
   }
 }
 

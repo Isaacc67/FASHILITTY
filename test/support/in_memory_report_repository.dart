@@ -5,6 +5,7 @@ import 'package:tarcare/models/app_user.dart';
 import 'package:tarcare/models/maintenance_report.dart';
 import 'package:tarcare/models/report_comment.dart';
 import 'package:tarcare/models/report_event.dart';
+import 'package:tarcare/models/report_reference.dart';
 import 'package:tarcare/models/reporting_status.dart';
 import 'package:tarcare/services/reports/report_repository.dart';
 
@@ -289,15 +290,14 @@ class InMemoryReportRepository implements ReportRepository {
     if (suspension != null) throw ReportingSuspendedException(suspension);
     var highestNumber = 1000;
     for (final report in _reports) {
-      final number = int.tryParse(report.id.replaceFirst('TC-', ''));
-      if (number != null && number > highestNumber) highestNumber = number;
+      if (report.number > highestNumber) highestNumber = report.number;
     }
     final evidencePath = evidenceBytes == null
         ? null
         : 'memory/${DateTime.now().microsecondsSinceEpoch}/evidence.${evidenceExtension ?? 'jpg'}';
     if (evidencePath != null) _evidence[evidencePath] = evidenceBytes!;
     final report = MaintenanceReport(
-      id: 'TC-${highestNumber + 1}',
+      id: formatReportReference(highestNumber + 1),
       databaseId: 'memory-${highestNumber + 1}',
       title: title,
       location: location,

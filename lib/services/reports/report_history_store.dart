@@ -2,6 +2,7 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
 import '../../models/maintenance_report.dart';
+import '../../models/report_reference.dart';
 
 class ReportHistorySnapshot {
   const ReportHistorySnapshot(this.reports, {this.lastRefreshedAt});
@@ -175,7 +176,7 @@ class SqliteReportHistoryStore implements ReportHistoryStore {
   MaintenanceReport _fromRow(Map<String, Object?> row) {
     final dueAt = row['due_at'] as int?;
     return MaintenanceReport(
-      id: row['report_number'] as String,
+      id: normalizeReportReference(row['report_number'] as String),
       databaseId: row['database_id'] as String,
       reporterId:
           (_admin ? row['source_reporter_id'] : row['reporter_id']) as String?,

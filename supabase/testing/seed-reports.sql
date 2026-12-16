@@ -284,7 +284,8 @@ begin
 end;
 $$;
 
-select q.case_id, 'TC-' || r.report_number as report_number, r.title, r.status, r.priority
+select q.case_id, public.format_report_reference(r.report_number) as report_number,
+  r.title, r.status, r.priority
 from qa_report_cases q join public.reports r on r.id = q.report_id
 order by q.case_id;
 

@@ -3,10 +3,9 @@
 ## Database migrations
 
 - **New project.** In the Supabase SQL Editor, run every file in `migrations/`
-  once in filename order, from `202611260001` through `202612120024`.
+  once in filename order, from `202611260001` through `202612160026`.
 - **Existing project.** Start with the first migration you have not applied and
-  continue in order. For example, a project up to date through `202612100023`
-  only needs `202612120024`.
+  continue in order.
 
 The full sequence sets up accounts, reports, the technician directory, inboxes,
 rewards, strikes, and the private `profile-images` and `report-images` Storage
@@ -22,6 +21,8 @@ checks that photo evidence was uploaded under the reporter's own folder, and
 requires a completed administrator profile for report management.
 Migration `202612120024` restores missing comment previews when the original
 comment can be matched uniquely.
+Migration `202612160026` formats report references as `FASH-001001`, updates
+saved notification and rewards references, and lets search match either prefix.
 
 ## Student ID sign-in
 

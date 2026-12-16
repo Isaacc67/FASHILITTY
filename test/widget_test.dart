@@ -8,6 +8,7 @@ import 'package:tarcare/main.dart';
 import 'package:tarcare/models/app_user.dart';
 import 'package:tarcare/models/app_notification.dart';
 import 'package:tarcare/models/maintenance_report.dart';
+import 'package:tarcare/models/report_reference.dart';
 import 'package:tarcare/models/reporting_status.dart';
 import 'package:tarcare/models/reward_models.dart';
 import 'package:tarcare/models/technician.dart';
@@ -33,7 +34,7 @@ void main() {
     await auth.signIn(institutionalId: 'ADM001', password: 'test-password');
     final repository = _ReconnectableReportRepository([
       MaintenanceReport(
-        id: 'TC-4100',
+        id: 'FASH-004100',
         databaseId: 'saved-admin-report',
         title: 'Loose handrail',
         location: 'Library',
@@ -41,7 +42,7 @@ void main() {
         description: 'Needs repair',
       ),
       MaintenanceReport(
-        id: 'TC-4101',
+        id: 'FASH-004101',
         databaseId: 'other-admin-report',
         title: 'Broken window',
         location: 'Cafeteria',
@@ -74,9 +75,12 @@ void main() {
       scrollable: scrollable,
     );
     expect(offlineMessage, findsOneWidget);
-    final report = find.byKey(const Key('admin-report-card-TC-4100'));
+    final report = find.byKey(const Key('admin-report-card-FASH-004100'));
     await tester.scrollUntilVisible(report, 220, scrollable: scrollable);
-    expect(find.byKey(const Key('admin-report-card-TC-4101')), findsNothing);
+    expect(
+      find.byKey(const Key('admin-report-card-FASH-004101')),
+      findsNothing,
+    );
     expect(
       tester
           .widget<InkWell>(
@@ -99,7 +103,7 @@ void main() {
         final repository = InMemoryReportRepository([
           for (int number = 2001; number <= 2011; number++)
             MaintenanceReport(
-              id: 'TC-$number',
+              id: formatReportReference(number),
               databaseId: 'report-$number',
               reporterId: 'test-student',
               title: 'Facility issue $number',
@@ -136,11 +140,17 @@ void main() {
           scrollable: scrollable,
           maxScrolls: 40,
         );
-        await tester.enterText(search, 'TC-2002');
+        await tester.enterText(search, 'FASH-002002');
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pumpAndSettle();
         expect(find.text('Facility issue 2002'), findsOneWidget);
         expect(find.text('Facility issue 2011'), findsNothing);
+
+        await tester.enterText(search, 'TC-2001');
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pumpAndSettle();
+        expect(find.text('Facility issue 2001'), findsOneWidget);
+        expect(find.text('Facility issue 2002'), findsNothing);
       },
     );
   }
@@ -153,7 +163,7 @@ void main() {
     final repository = _ReportIdentityRepository(
       [
         MaintenanceReport(
-          id: 'TC-4001',
+          id: 'FASH-004001',
           databaseId: 'notification-report',
           reporterId: 'test-student',
           title: 'Earlier report',
@@ -589,7 +599,7 @@ void main() {
       password: 'test-password',
     );
     final report = MaintenanceReport(
-      id: 'TC-1010',
+      id: 'FASH-001010',
       databaseId: 'report-1010',
       reporterId: reporter.id,
       title: 'Library light',
@@ -603,7 +613,7 @@ void main() {
     await history.save(
       'another-reporter',
       MaintenanceReport(
-        id: 'TC-1011',
+        id: 'FASH-001011',
         databaseId: 'report-1011',
         reporterId: 'another-reporter',
         title: 'Someone else’s report',
@@ -649,7 +659,7 @@ void main() {
     );
     expect(
       (await history.load('another-reporter')).reports.single.id,
-      'TC-1011',
+      'FASH-001011',
     );
     expect(find.textContaining('Last refreshed:'), findsNothing);
     repository.online = false;
@@ -676,7 +686,7 @@ void main() {
         'Rejected',
       ].indexed)
         MaintenanceReport(
-          id: 'TC-${index + 1020}',
+          id: formatReportReference(index + 1020),
           title: 'Example $status report',
           location: 'Library',
           category: 'Electrical',
@@ -742,7 +752,7 @@ void main() {
     tester,
   ) async {
     final report = MaintenanceReport(
-      id: 'TC-2001',
+      id: 'FASH-002001',
       databaseId: 'test-rejected',
       title: 'Duplicate lighting report',
       location: 'Block H',
@@ -780,7 +790,7 @@ void main() {
     tester,
   ) async {
     final report = MaintenanceReport(
-      id: 'TC-2002',
+      id: 'FASH-002002',
       databaseId: 'test-reopened',
       title: 'Reopened door repair',
       location: 'Block D',
@@ -826,7 +836,7 @@ void main() {
     tester,
   ) async {
     final report = MaintenanceReport(
-      id: 'TC-2003',
+      id: 'FASH-002003',
       databaseId: 'direct-resolution',
       title: 'Directly resolved test report',
       location: 'Block H',
@@ -1059,10 +1069,10 @@ void main() {
       tester,
       find.byKey(const Key('recent-points-expansion')),
     );
-    expect(find.text('TC-1002'), findsNothing);
+    expect(find.text('FASH-001002'), findsNothing);
     await tester.tap(find.byKey(const Key('recent-points-expansion')));
     await tester.pumpAndSettle();
-    expect(find.text('TC-1002'), findsOneWidget);
+    expect(find.text('FASH-001002'), findsOneWidget);
     await tester.tap(find.byKey(const Key('recent-points-expansion')));
     await tester.pumpAndSettle();
 
@@ -1076,7 +1086,7 @@ void main() {
     final reports = List.generate(
       3,
       (index) => MaintenanceReport(
-        id: 'TC-${4000 + index}',
+        id: formatReportReference(4000 + index),
         databaseId: 'moderation-$index',
         reporterId: 'test-student',
         title: 'Review report $index',
@@ -1420,7 +1430,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Air conditioner rosak'), findsOneWidget);
-    expect(find.text('TC-1001 · H206'), findsOneWidget);
+    expect(find.text('FASH-001001 · H206'), findsOneWidget);
   });
 
   testWidgets('administrator can manage a report and post a comment', (
@@ -1430,7 +1440,7 @@ void main() {
     await tester.tap(find.text('Air conditioner rosak'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Report TC-1001'), findsOneWidget);
+    expect(find.text('Report FASH-001001'), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(find.text('No comment has been posted.'), findsOneWidget);
@@ -1471,7 +1481,7 @@ void main() {
     expect(find.text('Changes saved.'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    final updatedCard = find.byKey(const Key('admin-report-card-TC-1001'));
+    final updatedCard = find.byKey(const Key('admin-report-card-FASH-001001'));
     expect(updatedCard, findsNothing);
     await _selectAdminReportStatus(tester, 'Resolved');
     expect(
@@ -1713,7 +1723,7 @@ void main() {
       [
         ...sampleReports,
         MaintenanceReport(
-          id: 'TC-4001',
+          id: 'FASH-004001',
           databaseId: 'notification-report',
           reporterId: 'test-student',
           title: 'Archived facility issue',
@@ -1935,7 +1945,7 @@ AppNotification _notification({
     type: type,
     createdAt: DateTime(2026, 12, 3, 10, 30),
     reportDatabaseId: 'notification-report',
-    reportNumber: 'TC-4001',
+    reportNumber: 'FASH-004001',
     reportTitle: title,
     status: 'In Progress',
     actorName: 'FASHILITTY user',
